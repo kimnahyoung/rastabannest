@@ -4530,9 +4530,7 @@ function fillDdayView(view) {
     return;
   }
 
-  const num = el('p', 'dday-num');
-  num.append(el('span', 'dday-n', days.toLocaleString()), el('span', 'dday-unit', '일째'));
-  view.append(num, el('p', 'dday-since', `since ${formatDayNumber(start)}`));
+  view.append(ddayClockView(start), el('p', 'dday-since', `since ${formatDayNumber(start)}`));
 
   // 기념일 전체 목록: 창 안에서 위아래로 넘겨 볼 수 있고, 다음에 올 기념일이 맨 위에 보여요
   const list = el('ul', 'dday-list');
@@ -4559,6 +4557,70 @@ function fillDdayView(view) {
   requestAnimationFrame(() => {
     if (next && list.isConnected) list.scrollTop = next.offsetTop - list.offsetTop - list.clientTop;
   });
+}
+
+/* 디데이 숫자: "492 일째" 큰 숫자 + 그 아래 오늘 지난 시간 "03시간 12분 34초 51" 이 실시간으로 올라가요
+   (며칠째는 아래 기념일 목록처럼 사귄 날을 1일로 세요. 화면이 번쩍이지 않고 숫자만 바뀌어요) */
+let ddayClock = null;         // 지금 화면에 있는 디데이 시계
+let ddayClockRunning = false;
+
+// 지금 시각으로 며칠째 · 오늘 지난 시간을 글자로
+function ddayNow(start) {
+  const now = new Date();
+  const ms = now - new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const two = (n) => String(n).padStart(2, '0');
+  return {
+    days: (Math.floor((todayNumber() - start) / DAY_MS) + 1).toLocaleString(),
+    h: two(Math.floor(ms / 3600000)),
+    m: two(Math.floor(ms / 60000) % 60),
+    s: two(Math.floor(ms / 1000) % 60),
+    cs: two(Math.floor(ms / 10) % 100),
+  };
+}
+
+function ddayClockView(start) {
+  const t = ddayNow(start);
+  const root = el('div', 'dday-clock');
+
+  const num = el('p', 'dday-num');
+  const days = el('span', 'dday-n', t.days);
+  num.append(days, el('span', 'dday-unit', '일째'));
+
+  // 시간 · 분 · 초 · 1/100초 (화면 읽기 프로그램은 매번 읽지 않게 숨겨요)
+  const time = el('p', 'dday-time');
+  time.setAttribute('aria-hidden', 'true');
+  const part = (value, unit, cls) => {
+    const n = el('b', cls || '', value);
+    time.append(n);
+    if (unit) time.append(el('span', '', unit));
+    return n;
+  };
+  const h = part(t.h, '시간');
+  const m = part(t.m, '분');
+  const sec = part(t.s, '초');
+  const cs = part(t.cs, '', 'is-cs');
+
+  root.append(num, time);
+  ddayClock = { root, start, days, h, m, s: sec, cs };
+  if (!ddayClockRunning) {
+    ddayClockRunning = true;
+    requestAnimationFrame(tickDdayClock);
+  }
+  return root;
+}
+
+// 화면이 그려질 때마다 숫자를 맞춰요. 시계가 화면에서 빠지면 멈춰요
+function tickDdayClock() {
+  const c = ddayClock;
+  if (!c || !c.root.isConnected) {
+    ddayClockRunning = false;
+    return;
+  }
+  const t = ddayNow(c.start);
+  ['days', 'h', 'm', 's', 'cs'].forEach((k) => {
+    if (c[k].textContent !== t[k]) c[k].textContent = t[k];
+  });
+  requestAnimationFrame(tickDdayClock);
 }
 
 function renderDday() {
