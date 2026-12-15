@@ -29,13 +29,27 @@ const DEFAULTS = {
   profilePhoto: null,
   siteIcon: null,  // 사이트 아이콘·링크 미리보기를 어느 프로필 사진으로 만들었는지
   // 낙뢰천공: 캐릭터 두 명, 서사 타임라인, 소중한 물건, 대화
+  // (주인장이 직접 채울 때까지 모양을 볼 수 있게 "테스트" 문구로 채워 뒀어요)
   nsChars: [
-    { id: 'ch-1', photo: null, name: '알베라 라스타반', title: '', info: '', quote: '', desc: '', keywords: [] },
-    { id: 'ch-2', photo: null, name: '인드라', title: '', info: '', quote: '', desc: '', keywords: [] },
+    { id: 'ch-1', photo: null, name: '알베라 라스타반', title: '테스트', info: '테스트', quote: '테스트 중입니다', desc: '테스트 중입니다', keywords: ['테스트', '테스트'] },
+    { id: 'ch-2', photo: null, name: '인드라', title: '테스트', info: '테스트', quote: '테스트 중입니다', desc: '테스트 중입니다', keywords: ['테스트', '테스트'] },
   ],
-  nsTimeline: [],  // { id, label, title, body }
-  nsItems: [],     // { id, photo, name, owner(0·1·null), desc }
-  nsTalk: [],      // { id, who(0·1·'note'), text }
+  // { id, label, title, body }
+  nsTimeline: [
+    { id: 'tl-1', label: '테스트', title: '테스트', body: '테스트 중입니다' },
+    { id: 'tl-2', label: '테스트', title: '테스트', body: '테스트 중입니다' },
+  ],
+  // { id, photo, name, owner(0·1·null), desc }
+  nsItems: [
+    { id: 'it-1', photo: null, name: '테스트', owner: 0, desc: '테스트 중입니다' },
+    { id: 'it-2', photo: null, name: '테스트', owner: 1, desc: '테스트 중입니다' },
+  ],
+  // { id, who(0·1·'note'), text }
+  nsTalk: [
+    { id: 'tk-1', who: 0, text: '테스트 중입니다' },
+    { id: 'tk-2', who: 1, text: '테스트 중입니다' },
+    { id: 'tk-3', who: 'note', text: '테스트' },
+  ],
   diary: [
     {
       id: 'diary-1',

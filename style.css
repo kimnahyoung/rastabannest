@@ -46,7 +46,6 @@
   --font-display: 'Playfair Display', 'Noto Serif KR', serif;            /* 큰 제목: 굵은 명조 */
   --font-ui: 'Jost', 'IBM Plex Sans KR', 'Malgun Gothic', sans-serif;   /* 버튼 · 날짜 · 작은 이름표 */
   --font-pen: 'Pinyon Script', 'Noto Serif KR', cursive;                /* 만년필 필기체 (영어) */
-  --font-name: 'Playfair Display', 'Hahmlet', 'Noto Serif KR', serif;   /* 주인장 이름: 영어는 제목 글꼴, 한글은 같은 분위기의 함렛 */
 
   /* 번개 모양 (아이콘을 칠할 때 써요) */
   --bolt: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 16'%3E%3Cpath d='M6 0L1 9h4l-2 7 8-10H7l3-6z'/%3E%3C/svg%3E");
@@ -748,14 +747,14 @@ a { color: var(--blue-light); }
 .name-block { text-align: center; }
 
 /* 주인장 이름: 만년필로 쓴 서명처럼 (영어는 Pinyon Script, 한글은 나눔손글씨 펜) */
-/* 주인장 이름: 가운데 사이트 제목(Rastabannest)과 같은 굵은 고대비 명조 */
+/* 주인장 이름: 낙뢰천공 캐릭터 이름(.ns-name)과 같은 글꼴 · 굵기 */
 .owner-name {
   margin: 0;
-  font-family: var(--font-name);
+  font-family: var(--font-display);
   font-weight: 900;
   font-size: 28px;
   line-height: 1.25;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   color: var(--text);
 }
 
