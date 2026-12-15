@@ -1,0 +1,5095 @@
+/* =========================================================
+   script.js — 홈페이지의 "화면과 움직임" 담당
+   · 데이터를 저장하고 꺼내는 일은 store.js가 맡아요 (인터넷 저장소 Supabase).
+   · 맨 아래 "✎ 주인장 편집"을 누르면 주인장 로그인 창이 뜨고,
+     로그인하면 편집 모드가 켜져요.
+   ========================================================= */
+
+
+/* ---------- 0. 처음 내용 ----------
+   아직 아무것도 저장하지 않았을 때 보여 줄 기본 내용이에요. */
+
+const DEFAULTS = {
+  ownerName: '블프',
+  side: '테스트 중입니다',
+  welcome: '테스트 중입니다',
+  now: [
+    { id: 'now-1', label: '듣는 노래', value: '테스트' },
+    { id: 'now-2', label: '보는 것', value: '테스트' },
+    { id: 'now-3', label: '먹고 싶은 것', value: '테스트' },
+  ],
+  profileRows: [
+    { id: 'pr-1', label: '별명', value: '블프' },
+    { id: 'pr-2', label: '생일', value: '테스트' },
+    { id: 'pr-3', label: '좋아하는 것', value: '테스트' },
+    { id: 'pr-4', label: '싫어하는 것', value: '테스트' },
+    { id: 'pr-5', label: '요즘 목표', value: '테스트' },
+  ],
+  profileIntro: '테스트 중입니다',
+  profilePhoto: null,
+  siteIcon: null,  // 사이트 아이콘·링크 미리보기를 어느 프로필 사진으로 만들었는지
+  // 낙뢰천공: 캐릭터 두 명, 서사 타임라인, 소중한 물건, 대화
+  nsChars: [
+    { id: 'ch-1', photo: null, name: '알베라 라스타반', title: '', info: '', quote: '', desc: '', keywords: [] },
+    { id: 'ch-2', photo: null, name: '인드라', title: '', info: '', quote: '', desc: '', keywords: [] },
+  ],
+  nsTimeline: [],  // { id, label, title, body }
+  nsItems: [],     // { id, photo, name, owner(0·1·null), desc }
+  nsTalk: [],      // { id, who(0·1·'note'), text }
+  diary: [
+    {
+      id: 'diary-1',
+      date: '2026-12-14',
+      meta: '테스트',
+      title: '테스트',
+      body: '테스트 중입니다',
+      createdAt: '2026-12-14T09:00:00.000Z',
+    },
+  ],
+  photos: [],
+  board: {
+    cats: [{ id: 'cat-1', name: '테스트' }],
+    posts: [
+      {
+        id: 'post-1',
+        catId: 'cat-1',
+        title: '테스트',
+        body: '테스트 중입니다',
+        createdAt: '2026-12-14T09:00:00.000Z',
+      },
+    ],
+  },
+  intro: { image: null, text: 'CLICK TO ENTER' },  // 처음 들어올 때 뜨는 인트로 화면
+  myBanner: null,                          // 친구들이 가져가는 내 배너 (사진 id)
+  myBannerText: '테스트 중입니다',  // 내 배너 밑 소개 문구
+  banners: [],                             // 홈 아래 링크 배너 [{ id, image(사진 id), link, name }]
+  bgm: { tracks: [] },                     // 유튜브 플레이리스트 [{ id, videoId, title, artist }]
+  dday: { left: '', right: '', date: '' }, // 하트 왼쪽·오른쪽 이름, date: 'YYYY-MM-DD' (사귄 날)
+  calendar: [],                            // 달력 일정 [{ id, date, end, time, title, memo, color, yearly }]
+  clicker: { image: null, sound: 'slime' },
+};
+// (방명록은 따로 된 표에 저장돼서 여기 없어요)
+
+const state = {};          // 지금 화면에 보이는 모든 내용
+let editing = false;       // 편집 모드인지
+let owner = false;         // 주인장으로 로그인했는지 (로그인만 하면 글쓰기·수정·삭제 버튼이 보여요)
+let diaryEditId = null;    // 다이어리: null = 닫힘, 'new' = 새 글, 그 밖 = 고치는 글 id
+let diaryForm = null;      // 쓰던 일기 칸 (화면을 다시 그려도 쓰던 내용이 지워지지 않게 그대로 둬요)
+let postForm = null;       // 쓰던 게시판 글 칸 (위와 같아요)
+let boardFilter = 'all';   // 게시판: 지금 고른 카테고리
+let boardView = { mode: 'list' };  // 게시판: list(목록) / read(글 보기) / write(글쓰기)
+let catManagerOpen = false;
+
+
+/* ---------- 1. 작은 도우미 함수들 ---------- */
+
+const $ = (id) => document.getElementById(id);
+
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+function pad(n) {
+  return String(n).padStart(2, '0');
+}
+
+function todayISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// "2026.12.14"
+function formatDay(value) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value.replaceAll('-', '.');
+  const d = new Date(value);
+  return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`;
+}
+
+// "2026.12.14 15:30"
+function formatDateTime(value) {
+  const d = new Date(value);
+  return `${formatDay(value)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// "12.14"
+function formatShort(value) {
+  return formatDay(value).slice(5);
+}
+
+// 글자는 항상 textContent로 넣어요 (누가 이상한 코드를 써도 실행되지 않게)
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function button(label, className, onClick) {
+  const b = el('button', className, label);
+  b.type = 'button';
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+// 지우기처럼 되돌릴 수 없는 버튼은 한 번 더 눌러야 실행돼요 (실수 방지)
+// 첫 번째로 누르면 글자가 "정말 삭제?"로 바뀌고, 3초 안에 다시 누르면 실행돼요.
+function armButton(b, confirmLabel, onConfirm) {
+  const label = b.textContent;
+  let timer = null;
+  b.addEventListener('click', () => {
+    if (b.classList.contains('is-armed')) {
+      clearTimeout(timer);
+      b.classList.remove('is-armed');
+      b.textContent = label;
+      onConfirm();
+      return;
+    }
+    b.classList.add('is-armed');
+    b.textContent = confirmLabel;
+    timer = setTimeout(() => {
+      b.classList.remove('is-armed');
+      b.textContent = label;
+    }, 3000);
+  });
+  return b;
+}
+
+function confirmButton(label, className, confirmLabel, onConfirm) {
+  const b = el('button', className, label);
+  b.type = 'button';
+  return armButton(b, confirmLabel, onConfirm);
+}
+
+function textInput(value, placeholder, onInput) {
+  const input = el('input', 'edit-input');
+  input.type = 'text';
+  input.value = value;
+  input.placeholder = placeholder;
+  input.addEventListener('input', () => onInput(input.value));
+  return input;
+}
+
+function textArea(value, placeholder, onInput, rows = 4) {
+  const area = el('textarea', 'edit-area');
+  area.value = value;
+  area.placeholder = placeholder;
+  area.rows = rows;
+  area.addEventListener('input', () => onInput(area.value));
+  return area;
+}
+
+function field(labelText, control) {
+  const label = el('label', 'field');
+  label.append(el('span', 'field-label', labelText), control);
+  return label;
+}
+
+function moveItem(list, index, direction) {
+  const target = index + direction;
+  if (target < 0 || target >= list.length) return false;
+  [list[index], list[target]] = [list[target], list[index]];
+  return true;
+}
+
+
+/* ---------- 다이어리·게시판 본문 (HTML 쓰기) ----------
+   본문에 HTML이 있으면 꾸밈으로 보여 줘요.
+   안전 필터: 허락한 태그·꾸밈만 새로 만들어 옮겨 담고,
+   스크립트·클릭하면 실행되는 코드·화면을 덮는 꾸밈 같은 위험한 건 버려요.
+   (방명록은 여기를 쓰지 않아서 계속 글자만 보여요) */
+const RichText = (() => {
+  // 그대로 살려 주는 태그
+  const KEEP = new Set([
+    'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'del', 'ins', 'mark', 'small', 'big', 'sub', 'sup',
+    'br', 'wbr', 'p', 'div', 'span', 'font', 'center', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+    'blockquote', 'pre', 'code', 'kbd', 'q', 'cite', 'abbr', 'hr', 'ul', 'ol', 'li', 'dl', 'dt', 'dd',
+    'a', 'img', 'figure', 'figcaption', 'details', 'summary', 'marquee', 'ruby', 'rt', 'rp',
+    'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'iframe',
+  ]);
+  // 안에 든 것까지 통째로 버리는 태그 (나머지 모르는 태그는 껍데기만 벗기고 글자는 남겨요)
+  const DROP = new Set([
+    'script', 'style', 'noscript', 'template', 'object', 'embed', 'applet', 'frame', 'frameset',
+    'form', 'input', 'button', 'select', 'textarea', 'svg', 'math', 'link', 'meta', 'base', 'title', 'head',
+  ]);
+  // 줄 단위로 놓이는 태그 (이 앞뒤의 엔터는 줄바꿈으로 치지 않아요)
+  const BLOCK = new Set([
+    'p', 'div', 'center', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre', 'hr', 'ul', 'ol', 'li',
+    'dl', 'dt', 'dd', 'figure', 'figcaption', 'details', 'summary', 'marquee', 'iframe',
+    'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
+  ]);
+  // 안에 글자가 오면 안 되는 태그 (줄맞춤용 빈칸·엔터는 버려요)
+  const NO_TEXT = new Set(['ul', 'ol', 'dl', 'table', 'thead', 'tbody', 'tfoot', 'tr']);
+
+  // 태그별로 남겨 주는 속성
+  const ATTRS = {
+    '*': ['title', 'style', 'align', 'dir', 'lang'],
+    a: ['href'],
+    img: ['src', 'alt', 'width', 'height'],
+    font: ['color', 'size', 'face'],
+    table: ['width', 'border', 'cellpadding', 'cellspacing', 'bgcolor'],
+    tr: ['bgcolor', 'valign'],
+    td: ['colspan', 'rowspan', 'width', 'bgcolor', 'valign'],
+    th: ['colspan', 'rowspan', 'width', 'bgcolor', 'valign'],
+    ol: ['start', 'type', 'reversed'],
+    li: ['value'],
+    details: ['open'],
+    marquee: ['direction', 'behavior', 'scrollamount', 'scrolldelay', 'loop', 'width', 'height', 'bgcolor'],
+    iframe: ['src', 'width', 'height', 'title'],
+  };
+  const VALUE_OK = {
+    width: /^\d+(\.\d+)?%?$/,
+    height: /^\d+(\.\d+)?%?$/,
+    border: /^\d+$/, cellpadding: /^\d+$/, cellspacing: /^\d+$/,
+    colspan: /^\d+$/, rowspan: /^\d+$/, start: /^-?\d+$/, value: /^-?\d+$/,
+    scrollamount: /^\d+$/, scrolldelay: /^\d+$/, loop: /^-?\d+$/,
+    size: /^[+-]?[1-7]$/,
+    color: /^[#\w\s(),.%-]+$/, bgcolor: /^[#\w\s(),.%-]+$/,
+    face: /^[^<>(){};:]+$/,
+    align: /^(left|right|center|justify|top|middle|bottom)$/i,
+    valign: /^(top|middle|bottom|baseline)$/i,
+    direction: /^(left|right|up|down)$/i,
+    behavior: /^(scroll|slide|alternate)$/i,
+    type: /^[1aAiI]$/,
+    dir: /^(ltr|rtl|auto)$/i,
+  };
+
+  // style="..." 안에서 허락하는 꾸밈 (position처럼 화면을 덮을 수 있는 건 빠져 있어요)
+  const CSS_PREFIX = [
+    'color', 'background', 'font', 'text-', 'line-height', 'letter-spacing', 'word-spacing', 'white-space',
+    'margin', 'padding', 'border', 'outline', 'width', 'height', 'min-', 'max-', 'display', 'vertical-align',
+    'float', 'clear', 'opacity', 'box-shadow', 'list-style', 'overflow', 'image-rendering', 'object-fit',
+    'aspect-ratio', 'gap', 'row-gap', 'column-gap', 'justify-content', 'align-items', 'flex', 'writing-mode',
+    'box-sizing', 'filter', 'word-break', 'overflow-wrap',
+  ];
+  // 바깥 사진·파일을 몰래 불러오거나 코드를 끼워 넣을 수 있는 값은 버려요
+  const CSS_BAD = /url\s*\(|image-set|image\s*\(|expression|javascript:|@import|\\|<|>/i;
+
+  // 영상은 유튜브·스포티파이 '퍼가기' 주소만 받아요
+  const EMBEDS = [
+    { re: /^https:\/\/(www\.)?(youtube\.com|youtube-nocookie\.com)\/embed\/[\w-]+([?#][^\s"'<>]*)?$/i, cls: 'rich-video' },
+    { re: /^https:\/\/open\.spotify\.com\/embed\/[\w/-]+([?#][^\s"'<>]*)?$/i, cls: 'rich-music' },
+  ];
+
+  const looksLikeHTML = (text) => /<[a-z!/][^>]*>|&(#\d+|#x[\da-f]+|[a-z]+\d*);/i.test(text);
+
+  const tagOf = (node) => (node && node.nodeType === 1 ? node.localName : '');
+  const isBlock = (node) => BLOCK.has(tagOf(node)) || DROP.has(tagOf(node));
+
+  // 주석(<!-- -->)은 건너뛰고 옆 노드를 찾아요
+  function sibling(node, dir) {
+    let n = node[dir];
+    while (n && n.nodeType === 8) n = n[dir];
+    return n;
+  }
+
+  function copyStyle(from, to) {
+    const st = from.style;
+    if (!st) return;
+    for (let i = 0; i < st.length; i += 1) {
+      const prop = st[i];
+      const value = st.getPropertyValue(prop);
+      if (!CSS_PREFIX.some((p) => prop.startsWith(p))) continue;
+      if (CSS_BAD.test(value)) continue;
+      to.style.setProperty(prop, value, st.getPropertyPriority(prop));
+    }
+  }
+
+  function safeLink(href) {
+    const url = href.trim();
+    if (url.startsWith('#')) return { url, outside: false };
+    if (/^(https?:|mailto:)/i.test(url)) return { url, outside: true };
+    return null;
+  }
+
+  function copyElement(src) {
+    const tag = src.localName;
+    let dst;
+
+    if (tag === 'iframe') {
+      const url = (src.getAttribute('src') || '').trim();
+      const embed = EMBEDS.find((e) => e.re.test(url));
+      if (!embed) return null;
+      dst = document.createElement('iframe');
+      dst.src = url;
+      dst.className = embed.cls;
+      dst.title = src.getAttribute('title') || '퍼온 영상';
+      dst.loading = 'lazy';
+      dst.referrerPolicy = 'strict-origin-when-cross-origin';
+      dst.setAttribute('allow', 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture');
+      dst.setAttribute('allowfullscreen', '');
+      dst.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox');
+      if (embed.cls === 'rich-music') {
+        const h = src.getAttribute('height');
+        dst.height = h && /^\d+$/.test(h) ? h : '152';
+      }
+      return dst;
+    }
+
+    dst = document.createElement(tag);
+    const allowed = [...ATTRS['*'], ...(ATTRS[tag] || [])];
+
+    for (const name of allowed) {
+      if (!src.hasAttribute(name)) continue;
+      const value = src.getAttribute(name);
+
+      if (name === 'style') { copyStyle(src, dst); continue; }
+
+      if (name === 'href') {
+        const link = safeLink(value);
+        if (!link) continue;
+        dst.setAttribute('href', link.url);
+        if (link.outside) {
+          dst.target = '_blank';
+          dst.rel = 'noopener noreferrer nofollow';
+        }
+        continue;
+      }
+
+      if (name === 'src') {
+        if (!/^https?:\/\//i.test(value.trim())) continue;
+        dst.setAttribute('src', value.trim());
+        dst.loading = 'lazy';
+        dst.decoding = 'async';
+        dst.referrerPolicy = 'no-referrer';
+        continue;
+      }
+
+      if (VALUE_OK[name] && !VALUE_OK[name].test(value.trim())) continue;
+      dst.setAttribute(name, value);
+    }
+
+    if (tag === 'img' && !dst.hasAttribute('src')) return null;
+    return dst;
+  }
+
+  // 글자 속 엔터를 줄바꿈(<br>)으로 바꿔요. 태그로 줄이 이미 나뉘는 자리의 엔터는 빼요.
+  function copyText(src, parentTag, out) {
+    let text = src.data;
+    if (NO_TEXT.has(parentTag)) {
+      if (text.trim()) out.append(text.trim());
+      return;
+    }
+    const prev = sibling(src, 'previousSibling');
+    const next = sibling(src, 'nextSibling');
+    const atStart = prev ? (isBlock(prev) || tagOf(prev) === 'br') : true;
+    const atEnd = next ? isBlock(next) : true;
+    if (enterIsSpace) {
+      // 붙여 넣은 웹페이지·HTML 블록 코드: 엔터는 그냥 빈칸이에요 (줄 사이 빈칸만 있는 조각은 버려요)
+      text = text.replace(/[ \t]*\r?\n[ \t]*/g, ' ');
+      if (!text.trim() && (atStart || atEnd)) return;
+      out.append(text);
+      return;
+    }
+    if (atStart) text = text.replace(/^[ \t]*\r?\n/, '');
+    if (atEnd) text = text.replace(/\r?\n[ \t]*$/, '');
+
+    text.split(/\r?\n/).forEach((line, i) => {
+      if (i > 0) out.append(document.createElement('br'));
+      if (line) out.append(line);
+    });
+  }
+
+  function copyChildren(from, to, inPre) {
+    for (const node of from.childNodes) {
+      if (node.nodeType === 3) {
+        if (inPre) to.append(node.data);
+        else copyText(node, tagOf(from), to);
+        continue;
+      }
+      if (node.nodeType !== 1) continue;
+
+      const tag = node.localName;
+      if (DROP.has(tag)) continue;
+      if (!KEEP.has(tag)) {
+        copyChildren(node, to, inPre);  // 모르는 태그는 껍데기만 벗겨요
+        continue;
+      }
+      const copy = copyElement(node);
+      if (!copy) continue;
+      if (tag !== 'iframe') copyChildren(node, copy, inPre || tag === 'pre');
+      to.append(copy);
+    }
+  }
+
+  // 본문 글을 화면에 붙일 상자로 만들어요
+  //   mode 'auto'  예전 글: HTML이 없으면 글자 그대로, 엔터는 줄바꿈
+  //        'html'  늘 HTML로 읽어요 (보이는 대로 꾸민 글), 엔터는 줄바꿈
+  //        'paste' 늘 HTML로 읽고, 엔터는 빈칸 (붙여 넣은 웹페이지·HTML 블록 코드)
+  let enterIsSpace = false;
+  function render(text, className = 'post-text', mode = 'auto') {
+    const box = el('div', className);
+    const body = String(text ?? '');
+    if (mode === 'auto' && !looksLikeHTML(body)) {
+      box.textContent = body;  // HTML이 없으면 예전처럼 글자 그대로
+      return box;
+    }
+    box.classList.add('rich');
+    const doc = new DOMParser().parseFromString(body, 'text/html');  // 화면 밖에서만 읽어서, 이 단계에선 아무것도 실행되지 않아요
+    enterIsSpace = mode === 'paste';
+    try {
+      copyChildren(doc.body, box, false);
+    } finally {
+      enterIsSpace = false;
+    }
+    return box;
+  }
+
+  return { render, looksLikeHTML };
+})();
+
+/* ---------- 게시판 HTML 블록 ----------
+   쓴 HTML 코드를 고친 그대로 보여 줘요 (<style>, 배경 그림, 글꼴, 스크립트까지).
+   대신 홈피와 분리된 칸(iframe) 안에서 보여 줘서,
+   블록 안의 꾸밈이 홈피 모양을 망가뜨리거나 주인장 로그인 정보에 손대지 못해요.
+   칸 높이는 안의 내용에 맞춰 저절로 늘었다 줄었다 해요. */
+const HtmlBlock = (() => {
+  const frames = new Set();
+
+  // 칸 안에서 "내 높이는 몇 px이에요" 하고 알려 오면 칸 높이를 맞춰요
+  window.addEventListener('message', (event) => {
+    const height = event.data && event.data.htmlBlockHeight;
+    if (typeof height !== 'number' || !Number.isFinite(height)) return;
+    for (const frame of frames) {
+      if (!frame.isConnected) { frames.delete(frame); continue; }
+      if (frame.contentWindow === event.source) {
+        frame.style.height = `${Math.min(Math.max(Math.ceil(height), 20), 40000)}px`;
+      }
+    }
+  });
+
+  // 블록 앞뒤에 붙는 기본 틀: 홈피 글꼴·글자색, 링크는 새 탭, 사진 퍼오기가 잘 되게
+  const HEAD = '<!DOCTYPE html><html><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    + '<meta name="referrer" content="no-referrer">'
+    + '<base target="_blank">'
+    + '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;700&display=swap">'
+    + '<style>html,body{margin:0;background:transparent}'
+    + 'body{display:flow-root;font-family:"Noto Serif KR",serif;font-size:13px;line-height:1.85;color:#ecebf1;word-break:break-word}'
+    + 'img{max-width:100%}</style></head><body>';
+  const TAIL = '<script>(function(){var last=0;function send(){var b=document.body;if(!b)return;'
+    + 'var h=Math.max(b.scrollHeight,b.getBoundingClientRect().bottom+(parseFloat(getComputedStyle(b).marginBottom)||0));'
+    + 'h=Math.ceil(h);if(h!==last){last=h;parent.postMessage({htmlBlockHeight:h},"*");}}'
+    + 'if(window.ResizeObserver)new ResizeObserver(send).observe(document.body);'
+    + 'addEventListener("load",send);setTimeout(send,300);send();})();<\/script></body></html>';
+
+  function render(code) {
+    const frame = document.createElement('iframe');
+    frame.className = 'html-block';
+    frame.title = 'HTML 블록';
+    // 스크립트는 돌지만 홈피와는 다른 곳으로 취급돼요 (allow-same-origin 없음)
+    frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+    frame.referrerPolicy = 'no-referrer';
+    frame.srcdoc = HEAD + String(code ?? '') + TAIL;
+    frames.add(frame);
+    return frame;
+  }
+
+  return { render };
+})();
+
+// 글(게시판·다이어리) 본문 형식
+//   rich  보이는 대로 꾸민 글. 꾸민 HTML을 저장하고, 보여 줄 땐 안전 거르개를 거쳐요
+//   html  HTML 블록. 코드를 고친 그대로, 홈피와 분리된 칸 안에서 보여 줘요
+//   text  글자 그대로 (잠깐 쓰던 형식이에요. 고치면 rich로 바뀌어요)
+//   없음  예전 글. 예전 방식 그대로 보여 줘요
+function renderPostBody(post) {
+  const body = String(post.body ?? '');
+  if (post.format === 'html') {
+    const box = el('div', 'post-html');
+    box.append(HtmlBlock.render(body));
+    return box;
+  }
+  if (post.format === 'rich') {
+    const box = RichText.render(body, 'post-text', 'html');
+    box.classList.add('keep-spaces');
+    return box;
+  }
+  if (post.format === 'text') return el('div', 'post-text', body);
+  return RichText.render(body);
+}
+
+const escHTML = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+// 링크·사진 주소: https:// 를 안 붙였으면 붙여 줘요
+function fixURL(text) {
+  const url = String(text || '').trim();
+  if (!url) return '';
+  if (/^(https?:|mailto:|#)/i.test(url)) return url;
+  if (url.startsWith('//')) return `https:${url}`;
+  return `https://${url}`;
+}
+
+// 유튜브 주소(또는 퍼가기 코드)에서 영상 번호를 꺼내 퍼가기 주소로 만들어요
+function youtubeEmbed(input) {
+  const text = String(input || '').trim();
+  const src = (text.match(/src=["']([^"']+)["']/i) || [])[1] || text;
+  const m = src.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#\s]*&)?v=|embed\/|shorts\/|live\/))([\w-]{6,})/i);
+  return m ? `https://www.youtube.com/embed/${m[1]}` : '';
+}
+
+/* ---------- 도트 아이콘 ----------
+   '#'이 칠한 칸이에요. 한 칸을 화면에서 2px로 그려서 홈피처럼 도트 느낌이 나요. */
+const PIXEL_ICONS = {
+  quote: [
+    '.###..###.',
+    '.###..###.',
+    '.###..###.',
+    '...#....#.',
+    '..#....#..',
+    '.#....#...',
+  ],
+  code: [
+    '..##....##..',
+    '.##......##.',
+    '##........##',
+    '.##......##.',
+    '..##....##..',
+  ],
+  hr: [
+    '#.........#',
+    '###########',
+    '#.........#',
+  ],
+  ul: [
+    '#..########',
+    '...........',
+    '...........',
+    '...........',
+    '#..########',
+    '...........',
+    '...........',
+    '...........',
+    '#..########',
+  ],
+  ol: [
+    '.#.........',
+    '##.........',
+    '.#..#######',
+    '.#.........',
+    '###........',
+    '...........',
+    '##.........',
+    '..#........',
+    '.#..#######',
+    '#..........',
+    '###........',
+  ],
+  left: [
+    '###########',
+    '...........',
+    '#######....',
+    '...........',
+    '###########',
+    '...........',
+    '#######....',
+  ],
+  center: [
+    '###########',
+    '...........',
+    '..#######..',
+    '...........',
+    '###########',
+    '...........',
+    '..#######..',
+  ],
+  right: [
+    '###########',
+    '...........',
+    '....#######',
+    '...........',
+    '###########',
+    '...........',
+    '....#######',
+  ],
+  undo: [
+    '...#.....',
+    '..##.....',
+    '.######..',
+    '..##...#.',
+    '...#....#',
+    '........#',
+    '.......#.',
+    '..#####..',
+  ],
+  table: [
+    '##########',
+    '#..#..#..#',
+    '#..#..#..#',
+    '##########',
+    '#..#..#..#',
+    '#..#..#..#',
+    '##########',
+  ],
+  image: [
+    '###########',
+    '#.........#',
+    '#......##.#',
+    '#......##.#',
+    '#...#.....#',
+    '#..###..#.#',
+    '#.#########',
+    '###########',
+  ],
+  video: [
+    '.#########.',
+    '#.........#',
+    '#...#.....#',
+    '#...##....#',
+    '#...###...#',
+    '#...##....#',
+    '#...#.....#',
+    '#.........#',
+    '.#########.',
+  ],
+  link: [
+    '.###...###.',
+    '#.........#',
+    '#..#####..#',
+    '#.........#',
+    '.###...###.',
+  ],
+  size: [
+    '#####....',
+    '..#......',
+    '..#..###.',
+    '..#...#..',
+    '..#...#..',
+  ],
+  fold: [
+    '#..........',
+    '##..#######',
+    '#..........',
+    '...........',
+    '....#######',
+    '...........',
+    '....#######',
+  ],
+  marquee: [
+    '..#........',
+    '.##........',
+    '#######.###',
+    '.##........',
+    '..#........',
+  ],
+  br: [
+    '........#',
+    '........#',
+    '..#.....#',
+    '.##.....#',
+    '#########',
+    '.##......',
+    '..#......',
+  ],
+  eye: [
+    '...#####...',
+    '.##.....##.',
+    '#...###...#',
+    '#...###...#',
+    '.##.....##.',
+    '...#####...',
+  ],
+};
+PIXEL_ICONS.redo = PIXEL_ICONS.undo.map((row) => [...row].reverse().join(''));
+
+function pixelIcon(name) {
+  const rows = PIXEL_ICONS[name];
+  const ns = 'http://www.w3.org/2000/svg';
+  let d = '';
+  rows.forEach((row, y) => {
+    row.replace(/#+/g, (run, x) => {
+      d += `M${x} ${y}h${run.length}v1h-${run.length}z`;
+      return run;
+    });
+  });
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${rows[0].length} ${rows.length}`);
+  svg.setAttribute('width', rows[0].length * 2);
+  svg.setAttribute('height', rows.length * 2);
+  svg.setAttribute('shape-rendering', 'crispEdges');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('fill', 'currentColor');
+  svg.append(path);
+  return svg;
+}
+
+function textIcon(text, className = '') {
+  const span = el('span', `tool-text ${className}`.trim(), text);
+  span.setAttribute('aria-hidden', 'true');
+  return span;
+}
+
+// 바탕이 어두워서 밝고 또렷한 색만 골랐어요
+const TEXT_COLORS = [
+  ['보라', '#c4a3ff'], ['진한 보라', '#a06bff'], ['형광 파랑', '#1fc2ff'], ['파랑', '#8b93ff'],
+  ['분홍', '#f2a3c8'], ['빨강', '#ff6f61'], ['주황', '#f2bf85'], ['초록', '#93d6a8'],
+  ['회색', '#8f8d99'], ['기본 글자색', '#ecebf1'],
+];
+
+// 글자 크기: 브라우저의 font size 1~6 자리를 빌려 쓰고, 바로 px 크기로 바꿔 둬요
+const TEXT_SIZES = [['아주 작게', 9], ['작게', 11], ['보통', 12], ['크게', 16], ['아주 크게', 22], ['왕 크게', 30]];
+const SIZE_WORDS = ['x-small', 'small', 'medium', 'large', 'x-large', 'xx-large', 'xxx-large'];
+
+/* ---------- 글쓰기 칸 (게시판·다이어리) ----------
+   위에 기능별로 묶은 아이콘 단추줄이 있어요. 아이콘에 마우스를 올리면 이름이 나와요.
+   평소엔 보이는 대로 꾸미는 칸이고, [HTML]을 누르면 코드를 직접 쓰는 HTML 블록이 돼요.
+   HTML 블록일 때는 같은 단추가 코드를 끼워 넣고, [미리보기]로 손님에게 보일 모습을 봐요. */
+function bodyEditor(existing, placeholder = '내용을 적어요') {
+  let format = existing?.format === 'html' ? 'html' : 'rich';
+  let previewing = false;
+  let lastRange = null;  // 보이는 대로 칸에서 마지막으로 고른 자리 (팝업에 글자를 치면 잃어버리니까 기억해 둬요)
+  let pendingSize = 12;
+  let lastColor = TEXT_COLORS[0][1];
+
+  const wrap = el('div', 'body-editor');
+  const shell = el('div', 'editor-shell');
+  const bar = el('div', 'editor-toolbar');
+  bar.setAttribute('role', 'toolbar');
+  bar.setAttribute('aria-label', '글 꾸미기');
+  const pop = el('div', 'tool-pop');
+  pop.hidden = true;
+
+  const rich = el('div', 'post-text rich keep-spaces wysiwyg');
+  rich.contentEditable = 'true';
+  rich.spellcheck = false;
+  rich.setAttribute('role', 'textbox');
+  rich.setAttribute('aria-multiline', 'true');
+  rich.setAttribute('aria-label', '내용');
+  rich.dataset.placeholder = placeholder;
+
+  const area = textArea('', '<div style="color:#c4a3ff">HTML 코드를 적거나 붙여 넣어요</div>', () => {}, 14);
+  area.classList.add('code-area');
+  area.spellcheck = false;
+  area.setAttribute('aria-label', 'HTML 코드');
+
+  const preview = el('div', 'html-preview');
+  preview.hidden = true;
+  const hint = el('p', 'rich-hint');
+  const status = el('p', 'editor-status');
+  status.setAttribute('role', 'status');
+
+  /* --- 보이는 대로 칸 --- */
+
+  // 저장된 글 → 보이는 대로 칸에 넣을 HTML
+  function editorHTMLFrom(post) {
+    if (!post || post.format === 'html') return '';
+    const body = String(post.body ?? '');
+    if (post.format === 'text') return escHTML(body);
+    return RichText.render(body, '', post.format === 'rich' ? 'html' : 'auto').innerHTML;
+  }
+
+  // 칸 안에서 고치기 쉽게: 접은 글은 펼치고, 흐르는 글씨는 멈춘 상자로 보여 줘요
+  function prepareRich() {
+    rich.querySelectorAll('details').forEach((d) => { d.open = true; });
+    rich.querySelectorAll('marquee').forEach((m) => {
+      const box = el('div', 'ed-marquee');
+      for (const a of [...m.attributes]) {
+        box.setAttribute(a.name === 'style' ? 'style' : `data-m-${a.name}`, a.value);
+      }
+      box.append(...m.childNodes);
+      m.replaceWith(box);
+    });
+    fixSizes();
+    markEmpty();
+  }
+
+  // 글자 크기 자리표(font size 1~7)를 진짜 px 크기로 바꿔요
+  function fixSizes() {
+    rich.querySelectorAll('font[size]').forEach((f) => {
+      const n = Number(f.getAttribute('size'));
+      const px = (TEXT_SIZES[n - 1] || [])[1] || pendingSize;
+      const span = el('span');
+      span.style.fontSize = `${px}px`;
+      if (f.getAttribute('color')) span.style.color = f.getAttribute('color');
+      span.append(...f.childNodes);
+      f.replaceWith(span);
+    });
+    rich.querySelectorAll('[style*="font-size"]').forEach((n) => {
+      const i = SIZE_WORDS.indexOf(n.style.fontSize);
+      if (i >= 0) n.style.fontSize = `${(TEXT_SIZES[i] || [])[1] || pendingSize}px`;
+    });
+  }
+
+  function markEmpty() {
+    const empty = !rich.textContent.trim() && !rich.querySelector('img, iframe, hr, table, li');
+    rich.classList.toggle('is-empty', empty);
+    return empty;
+  }
+
+  function richValue() {
+    fixSizes();
+    if (markEmpty()) return '';
+    const copy = rich.cloneNode(true);
+    copy.querySelectorAll('details').forEach((d) => d.removeAttribute('open'));
+    copy.querySelectorAll('div.ed-marquee').forEach((box) => {
+      const m = document.createElement('marquee');
+      for (const a of [...box.attributes]) {
+        if (a.name === 'style') m.setAttribute('style', a.value);
+        else if (a.name.startsWith('data-m-')) m.setAttribute(a.name.slice(7), a.value);
+      }
+      m.append(...box.childNodes);
+      box.replaceWith(m);
+    });
+    return copy.innerHTML;
+  }
+
+  function selectionInRich() {
+    const sel = getSelection();
+    if (!sel.rangeCount) return null;
+    const range = sel.getRangeAt(0);
+    return rich.contains(range.commonAncestorContainer) ? range : null;
+  }
+
+  // 단추를 누르면: 칸으로 돌아가서 기억해 둔 자리를 다시 고르고, 명령을 실행해요
+  function exec(command, value = null, css = false) {
+    // 팝업 칸에 글자를 치다 왔으면, 칸으로 돌아올 때 커서가 맨 앞으로 가 버려요. 그래서 기억해 둔 자리로 돌려놔요
+    const stayed = document.activeElement === rich && selectionInRich();
+    rich.focus();
+    if (lastRange && !stayed) {
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(lastRange);
+    }
+    document.execCommand('styleWithCSS', false, css);
+    document.execCommand(command, false, value);
+    fixSizes();
+    markEmpty();
+    updateStates();
+  }
+
+  // 표·영상·접은 글·흐르는 글씨처럼 한 줄을 통째로 차지하는 것은 지금 줄 아래에 끼워 넣어요
+  // (브라우저 기본 기능으로 넣으면 줄 중간에서 모양이 깨져서 직접 넣어요)
+  const BLOCK_TAG = /^(div|p|h[1-6]|blockquote|pre|ul|ol|table|details|hr|iframe|figure|center|marquee)$/i;
+  const isBlockNode = (node) => node.nodeType === 1 && BLOCK_TAG.test(node.localName);
+
+  function insertBlock(html, keepSelection = false) {
+    const stayed = document.activeElement === rich && selectionInRich();
+    rich.focus();
+    const range = stayed || lastRange;
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    const nodes = [...tpl.content.childNodes];
+    if (range && !range.collapsed && !keepSelection) range.deleteContents();
+
+    let top = range && rich.contains(range.endContainer) ? range.endContainer : null;
+    while (top && top !== rich && top.parentNode !== rich) top = top.parentNode;
+    if (!top || top === rich) {
+      rich.append(...nodes);
+    } else if (isBlockNode(top)) {
+      const emptyLine = top.localName === 'div' && !top.textContent.trim() && !top.querySelector('img, iframe, table, hr');
+      if (emptyLine) top.replaceWith(...nodes);
+      else top.after(...nodes);
+    } else {
+      // 글자가 칸에 바로 놓인 줄: 줄 끝(다음 줄바꿈)까지 가서 그 뒤에 넣어요
+      while (top.nextSibling && !isBlockNode(top.nextSibling) && top.nextSibling.nodeName !== 'BR') top = top.nextSibling;
+      if (top.nextSibling && top.nextSibling.nodeName === 'BR') top = top.nextSibling;
+      top.after(...nodes);
+    }
+
+    // 아래에 빈 줄을 하나 두고 커서를 거기로 옮겨요
+    const next = el('div');
+    next.append(el('br'));
+    nodes[nodes.length - 1].after(next);
+    const caret = document.createRange();
+    caret.setStart(next, 0);
+    caret.collapse(true);
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(caret);
+    lastRange = caret.cloneRange();
+    markEmpty();
+    updateStates();
+  }
+
+  function selectedHTML() {
+    const range = selectionInRich() || lastRange;
+    if (!range || range.collapsed) return '';
+    const box = el('div');
+    box.append(range.cloneContents());
+    return box.innerHTML;
+  }
+
+  const isOn = (command) => {
+    try { return document.queryCommandState(command); } catch { return false; }
+  };
+  const blockIs = (tag) => {
+    try { return String(document.queryCommandValue('formatBlock')).toLowerCase() === tag; } catch { return false; }
+  };
+  const insideTag = (tag) => {
+    const range = selectionInRich();
+    let node = range && range.startContainer;
+    while (node && node !== rich) {
+      if (node.nodeType === 1 && node.localName === tag) return true;
+      node = node.parentNode;
+    }
+    return false;
+  };
+  const toggleBlock = (tag) => exec('formatBlock', blockIs(tag) || insideTag(tag) ? 'div' : tag);
+
+  /* --- HTML 코드 칸 --- */
+
+  // 고른 글자가 있으면 그 글자를 감싸고, 없으면 보기 글자를 넣어서 골라 둬요 (Ctrl+Z로 되돌릴 수 있어요)
+  function insertCode(before, after = '', sample = '') {
+    area.focus();
+    const { selectionStart: s, selectionEnd: e, value } = area;
+    const inner = value.slice(s, e) || sample;
+    const text = before + inner + after;
+    if (!document.execCommand('insertText', false, text)) {
+      area.setRangeText(text, s, e, 'end');
+      area.dispatchEvent(new Event('input'));
+    }
+    area.setSelectionRange(s + before.length, s + before.length + inner.length);
+  }
+
+  // 보이는 대로 → 코드로 바꿀 때 줄을 나눠서 읽기 쉽게
+  const prettyHTML = (html) => html.replace(
+    /(<\/(?:div|p|h[1-6]|blockquote|pre|ul|ol|li|table|tr|details|summary|marquee)>|<br\s*\/?>|<hr\s*\/?>)(?!\n)/gi,
+    '$1\n',
+  );
+
+  /* --- 사진 올리기 (사진 단추 · 붙여 넣기 · 끌어다 놓기) --- */
+
+  async function uploadImage(file) {
+    status.textContent = '사진을 올리는 중이에요…';
+    try {
+      const id = await uploadSmall(file, 1200, true);
+      const src = await Store.photoURL(id);
+      status.textContent = '';
+      return src;
+    } catch (err) {
+      status.textContent = err.message || UPLOAD_HELP;
+      return '';
+    }
+  }
+
+  function insertImage(src) {
+    if (!src) return;
+    if (format === 'html') insertCode(`<img src="${escHTML(src)}">`);
+    else exec('insertHTML', `<img src="${escHTML(src)}" alt="">`);
+  }
+
+  rich.addEventListener('paste', async (event) => {
+    const data = event.clipboardData;
+    if (!data) return;
+    const html = data.getData('text/html');
+    const file = [...data.files].find((f) => f.type.startsWith('image/'));
+    event.preventDefault();
+    if (file && !html) {
+      const range = selectionInRich()?.cloneRange();
+      insertImageAt(range, await uploadImage(file));
+      return;
+    }
+    // 웹페이지에서 복사한 글은 홈피에서 보일 모습 그대로 걸러서 넣어요
+    const clean = html
+      ? RichText.render(html, '', 'paste').innerHTML
+      : escHTML(data.getData('text/plain')).replace(/\r?\n/g, '<br>');
+    if (clean) exec('insertHTML', clean);
+  });
+
+  rich.addEventListener('drop', async (event) => {
+    const file = [...(event.dataTransfer?.files || [])].find((f) => f.type.startsWith('image/'));
+    if (!file) return;
+    event.preventDefault();  // 사진 파일을 놓으면 그 자리에 올려서 넣어요 (페이지가 사진으로 넘어가지 않게)
+    const at = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+    insertImageAt(at && rich.contains(at.startContainer) ? at : null, await uploadImage(file));
+  });
+
+  // 사진을 올리는 동안 커서가 움직였어도, 붙여 넣은(놓은) 자리에 넣어요
+  function insertImageAt(range, src) {
+    if (!src) return;
+    rich.focus();
+    if (range) {
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      lastRange = range;
+    }
+    insertImage(src);
+  }
+
+  rich.addEventListener('input', () => { fixSizes(); markEmpty(); });
+
+  /* --- 팝업 (링크·사진·영상·글자색·글자 크기) --- */
+
+  // 팝업 안에서 엔터를 쳐도 글 전체가 올라가지 않게 해요
+  function popInput(placeholder, onEnter) {
+    const input = el('input', 'edit-input');
+    input.type = 'text';
+    input.placeholder = placeholder;
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') { event.preventDefault(); onEnter(); }
+    });
+    return input;
+  }
+
+  function openPop(name, build) {
+    if (!pop.hidden && pop.dataset.name === name) { closePop(); return; }
+    // 칸에서 고른 자리를 팝업 열기 전에 기억해 둬요
+    const range = selectionInRich();
+    if (range) lastRange = range.cloneRange();
+    pop.dataset.name = name;
+    pop.replaceChildren(...build());
+    pop.hidden = false;
+    buttons.forEach((b, t) => b.classList.toggle('is-open', t.id === name));
+    const first = pop.querySelector('input:not([type=file])');
+    if (first) first.focus();
+  }
+
+  function closePop() {
+    pop.hidden = true;
+    pop.dataset.name = '';
+    pop.replaceChildren();
+    buttons.forEach((b) => b.classList.remove('is-open'));
+  }
+
+  pop.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    closePop();
+    (format === 'html' ? area : rich).focus();
+  });
+
+  const popTitle = (text) => el('p', 'tool-pop-title', text);
+  const popRow = (...nodes) => {
+    const row = el('div', 'tool-pop-row');
+    row.append(...nodes);
+    return row;
+  };
+
+  function linkPop() {
+    const hasText = format === 'html' ? area.selectionStart !== area.selectionEnd : !!selectedHTML();
+    const url = popInput('https://', () => ok());
+    const label = popInput('보일 글자 (안 쓰면 주소가 그대로 보여요)', () => ok());
+    const ok = () => {
+      const href = fixURL(url.value);
+      if (!href) { url.focus(); return; }
+      const text = label.value.trim() || href;
+      closePop();
+      if (format === 'html') insertCode(`<a href="${escHTML(href)}">`, '</a>', text);
+      else if (hasText) exec('createLink', href);
+      else exec('insertHTML', `<a href="${escHTML(href)}">${escHTML(text)}</a>`);
+    };
+    const nodes = [popTitle(hasText ? '고른 글자에 링크를 걸어요' : '링크 넣기'), popRow(url, button('넣기', 'mini-btn', ok))];
+    if (!hasText) nodes.splice(2, 0, popRow(label));
+    return nodes;
+  }
+
+  function imagePop() {
+    const url = popInput('https://… 사진 주소', () => ok());
+    const ok = () => {
+      const src = fixURL(url.value);
+      if (!src) { url.focus(); return; }
+      closePop();
+      insertImage(src);
+    };
+    const file = el('input');
+    file.type = 'file';
+    file.accept = 'image/*';
+    file.hidden = true;
+    const pick = button('내 컴퓨터에서 사진 고르기', 'mini-btn', () => file.click());
+    file.addEventListener('change', async () => {
+      const chosen = file.files[0];
+      if (!chosen) return;
+      pick.disabled = true;
+      const src = await uploadImage(chosen);
+      closePop();
+      insertImage(src);
+    });
+    return [
+      popTitle('사진 넣기'),
+      popRow(pick, file),
+      popRow(url, button('넣기', 'mini-btn', ok)),
+      el('p', 'tool-pop-hint', '인터넷 사진은 사진 위에서 오른쪽 클릭 → [이미지 주소 복사]로 주소를 얻을 수 있어요. 사진을 칸에 바로 붙여 넣거나 끌어다 놓아도 돼요.'),
+    ];
+  }
+
+  function videoPop() {
+    const url = popInput('유튜브 영상 주소 (https://youtu.be/…)', () => ok());
+    const note = el('p', 'tool-pop-hint', '영상 주소창의 주소나 [공유]에 나오는 주소를 그대로 붙여 넣어요.');
+    const ok = () => {
+      const src = youtubeEmbed(url.value);
+      if (!src) { note.textContent = '유튜브 영상 주소가 아닌 것 같아요. 다시 확인해 주세요.'; url.focus(); return; }
+      closePop();
+      if (format === 'html') {
+        insertCode(`<iframe width="560" height="315" src="${src}" title="유튜브 영상" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`);
+      } else {
+        insertBlock(`<iframe class="rich-video" src="${src}" title="유튜브 영상" allowfullscreen></iframe>`);
+      }
+    };
+    return [popTitle('유튜브 영상 넣기'), popRow(url, button('넣기', 'mini-btn', ok)), note];
+  }
+
+  function colorPop() {
+    const grid = el('div', 'swatches');
+    TEXT_COLORS.forEach(([name, hex]) => {
+      const swatch = button('', 'swatch', () => {
+        lastColor = hex;
+        colorBar.style.background = hex;
+        closePop();
+        if (format === 'html') insertCode(`<span style="color:${hex}">`, '</span>', '글자');
+        else exec('foreColor', hex, true);
+      });
+      swatch.style.background = hex;
+      swatch.title = name;
+      swatch.setAttribute('aria-label', name);
+      grid.append(swatch);
+    });
+    return [popTitle('글자색 (글자를 고르고 눌러요)'), grid];
+  }
+
+  function sizePop() {
+    const list = el('div', 'size-list');
+    TEXT_SIZES.forEach(([name, px], i) => {
+      const b = button('', 'mini-btn size-btn', () => {
+        closePop();
+        if (format === 'html') {
+          insertCode(`<span style="font-size:${px}px">`, '</span>', '글자');
+          return;
+        }
+        pendingSize = px;
+        exec('fontSize', String(i + 1));
+      });
+      const sample = el('span', 'size-sample', '가');
+      sample.style.fontSize = `${px}px`;
+      b.append(sample, el('span', '', name));
+      list.append(b);
+    });
+    return [popTitle('글자 크기 (글자를 고르고 눌러요)'), list];
+  }
+
+  /* --- 단추 목록 --- */
+
+  const colorIcon = () => {
+    const box = el('span', 'tool-color');
+    box.setAttribute('aria-hidden', 'true');
+    box.append(textIcon('A', 'is-bold'), colorBar);
+    return box;
+  };
+  const colorBar = el('span', 'tool-color-bar');
+  colorBar.style.background = lastColor;
+
+  const wrapCode = (before, after, sample = '글자') => () => insertCode(before, after, sample);
+
+  const TOOLS = [
+    // 첫째 줄: 글자 · 제목 · 문단 · 목록 · 정렬 · 되돌리기
+    [
+      [
+        { id: 'bold', tip: '굵게', icon: () => textIcon('B', 'is-bold'), rich: () => exec('bold'), on: () => isOn('bold'), code: wrapCode('<b>', '</b>') },
+        { id: 'italic', tip: '기울임', icon: () => textIcon('I', 'is-italic'), rich: () => exec('italic'), on: () => isOn('italic'), code: wrapCode('<i>', '</i>') },
+        { id: 'underline', tip: '밑줄', icon: () => textIcon('U', 'is-underline'), rich: () => exec('underline'), on: () => isOn('underline'), code: wrapCode('<u>', '</u>') },
+        { id: 'strike', tip: '취소선', icon: () => textIcon('S', 'is-strike'), rich: () => exec('strikeThrough'), on: () => isOn('strikeThrough'), code: wrapCode('<s>', '</s>') },
+      ],
+      [
+        { id: 'h1', tip: '큰 제목', icon: () => textIcon('H1'), rich: () => toggleBlock('h1'), on: () => blockIs('h1'), code: wrapCode('<h1>', '</h1>', '제목') },
+        { id: 'h2', tip: '중간 제목', icon: () => textIcon('H2'), rich: () => toggleBlock('h2'), on: () => blockIs('h2'), code: wrapCode('<h2>', '</h2>', '제목') },
+        { id: 'h3', tip: '작은 제목', icon: () => textIcon('H3'), rich: () => toggleBlock('h3'), on: () => blockIs('h3'), code: wrapCode('<h3>', '</h3>', '제목') },
+      ],
+      [
+        { id: 'quote', tip: '인용 상자', icon: () => pixelIcon('quote'), rich: () => toggleBlock('blockquote'), on: () => insideTag('blockquote'), code: wrapCode('<blockquote>', '</blockquote>') },
+        { id: 'code', tip: '코드 상자 (쓴 그대로)', icon: () => pixelIcon('code'), rich: () => toggleBlock('pre'), on: () => blockIs('pre'), code: wrapCode('<pre>', '</pre>') },
+        { id: 'hr', tip: '가로줄', icon: () => pixelIcon('hr'), rich: () => exec('insertHorizontalRule'), code: wrapCode('<hr>\n', '', '') },
+      ],
+      [
+        { id: 'ul', tip: '점 목록', icon: () => pixelIcon('ul'), rich: () => exec('insertUnorderedList'), on: () => isOn('insertUnorderedList'), code: wrapCode('<ul>\n  <li>', '</li>\n  <li>항목</li>\n</ul>\n', '항목') },
+        { id: 'ol', tip: '번호 목록', icon: () => pixelIcon('ol'), rich: () => exec('insertOrderedList'), on: () => isOn('insertOrderedList'), code: wrapCode('<ol>\n  <li>', '</li>\n  <li>항목</li>\n</ol>\n', '항목') },
+      ],
+      [
+        { id: 'left', tip: '왼쪽 맞춤', icon: () => pixelIcon('left'), rich: () => exec('justifyLeft', null, true), on: () => isOn('justifyLeft'), code: wrapCode('<div style="text-align:left">', '</div>') },
+        { id: 'center', tip: '가운데 맞춤', icon: () => pixelIcon('center'), rich: () => exec('justifyCenter', null, true), on: () => isOn('justifyCenter'), code: wrapCode('<div style="text-align:center">', '</div>') },
+        { id: 'right', tip: '오른쪽 맞춤', icon: () => pixelIcon('right'), rich: () => exec('justifyRight', null, true), on: () => isOn('justifyRight'), code: wrapCode('<div style="text-align:right">', '</div>') },
+      ],
+      [
+        { id: 'undo', tip: '되돌리기 (Ctrl+Z)', icon: () => pixelIcon('undo'), any: () => { (format === 'html' ? area : rich).focus(); document.execCommand('undo'); markEmpty(); } },
+        { id: 'redo', tip: '다시 하기 (Ctrl+Y)', icon: () => pixelIcon('redo'), any: () => { (format === 'html' ? area : rich).focus(); document.execCommand('redo'); markEmpty(); } },
+      ],
+    ],
+    // 둘째 줄: 표 · 넣기 · 글자색/크기 · 접기/흐르기 · HTML
+    [
+      [
+        {
+          id: 'table', tip: '표 넣기', icon: () => pixelIcon('table'),
+          rich: () => insertBlock(`<table><tbody><tr>${'<th>제목</th>'.repeat(3)}</tr>${`<tr>${'<td><br></td>'.repeat(3)}</tr>`.repeat(2)}</tbody></table>`, true),
+          code: wrapCode('<table>\n  <tr><th>제목</th><th>제목</th><th>제목</th></tr>\n  <tr><td>', '</td><td>내용</td><td>내용</td></tr>\n</table>\n', '내용'),
+        },
+      ],
+      [
+        { id: 'image', tip: '사진 넣기', icon: () => pixelIcon('image'), pop: imagePop },
+        { id: 'video', tip: '유튜브 영상 넣기', icon: () => pixelIcon('video'), pop: videoPop },
+        { id: 'link', tip: '링크 걸기', icon: () => pixelIcon('link'), pop: linkPop },
+      ],
+      [
+        { id: 'color', tip: '글자색', icon: colorIcon, pop: colorPop },
+        { id: 'size', tip: '글자 크기', icon: () => pixelIcon('size'), pop: sizePop },
+      ],
+      [
+        {
+          id: 'fold', tip: '접은 글 (눌러서 펼치기)', icon: () => pixelIcon('fold'),
+          rich: () => insertBlock(`<details open><summary>더 보기</summary><div>${selectedHTML() || '여기에 숨길 내용을 적어요'}</div></details>`),
+          code: wrapCode('<details>\n<summary>더 보기</summary>\n', '\n</details>\n', '숨길 내용'),
+        },
+        {
+          id: 'marquee', tip: '흐르는 글씨', icon: () => pixelIcon('marquee'),
+          rich: () => insertBlock(`<div class="ed-marquee">${selectedHTML() || '흐르는 글자'}</div>`),
+          code: wrapCode('<marquee>', '</marquee>', '흐르는 글자'),
+        },
+      ],
+      [
+        { id: 'br', tip: '줄바꿈 넣기 (<br>)', icon: () => pixelIcon('br'), htmlOnly: true, code: wrapCode('<br>\n', '', '') },
+        { id: 'html', tip: 'HTML 블록 (코드로 직접 쓰기)', icon: () => textIcon('HTML', 'is-bold'), any: () => setFormat(format === 'html' ? 'rich' : 'html'), on: () => format === 'html' },
+        { id: 'preview', tip: '미리보기 (손님에게 보일 모습)', icon: () => pixelIcon('eye'), htmlOnly: true, any: () => setPreview(!previewing), on: () => previewing },
+      ],
+    ],
+  ];
+
+  const buttons = new Map();  // 단추 정보 → 단추
+
+  function runTool(t) {
+    if (t.pop) { openPop(t.id, t.pop); return; }
+    closePop();
+    if (t.any) t.any();
+    else if (format === 'html') t.code?.();
+    else t.rich?.();
+  }
+
+  TOOLS.forEach((rowTools) => {
+    const row = el('div', 'tool-row');
+    rowTools.forEach((groupTools) => {
+      const group = el('div', 'tool-group');
+      groupTools.forEach((t) => {
+        const b = el('button', 'tool-btn');
+        b.type = 'button';
+        b.dataset.tip = t.tip;
+        b.setAttribute('aria-label', t.tip);
+        if (t.on) b.setAttribute('aria-pressed', 'false');
+        b.append(t.icon());
+        b.addEventListener('mousedown', (event) => event.preventDefault());  // 칸에서 고른 글자가 풀리지 않게
+        b.addEventListener('click', () => runTool(t));
+        buttons.set(t, b);
+        group.append(b);
+      });
+      row.append(group);
+    });
+    bar.append(row);
+  });
+
+  // 지금 고른 글자가 굵은지, 제목인지… 단추에 눌린 표시를 해 줘요
+  function updateStates() {
+    buttons.forEach((b, t) => {
+      if (!t.on) return;
+      const html = format === 'html';
+      const pressed = (t.id === 'html' || t.id === 'preview') ? t.on() : (!html && !!selectionInRich() && t.on());
+      b.setAttribute('aria-pressed', String(!!pressed));
+    });
+  }
+
+  let attached = false;
+  function onSelectionChange() {
+    if (!wrap.isConnected) {
+      if (attached) document.removeEventListener('selectionchange', onSelectionChange);
+      return;
+    }
+    attached = true;
+    const range = selectionInRich();
+    if (range) lastRange = range.cloneRange();
+    if (format === 'rich') updateStates();
+  }
+  document.addEventListener('selectionchange', onSelectionChange);
+
+  /* --- 형식 바꾸기 · 미리보기 --- */
+
+  function setPreview(on) {
+    previewing = on && format === 'html';
+    area.hidden = format !== 'html' || previewing;
+    preview.hidden = !previewing;
+    buttons.forEach((b, t) => { b.disabled = previewing && t.id !== 'preview' && t.id !== 'html'; });
+    if (previewing) {
+      preview.replaceChildren(
+        el('span', 'rich-preview-label', '미리보기 · 손님에게 이렇게 보여요'),
+        area.value.trim() ? HtmlBlock.render(area.value) : el('p', 'empty', '(아직 비어 있어요)'),
+      );
+    } else {
+      preview.replaceChildren();
+    }
+    updateStates();
+  }
+
+  function setFormat(next, first = false) {
+    if (!first && next === format) return;
+    if (!first && next === 'html') {
+      area.value = prettyHTML(richValue());
+    }
+    if (!first && next === 'rich') {
+      const code = area.value;
+      const lost = /<style|<script|<link|<svg|url\s*\(|\sclass\s*=/i.test(code);
+      if (lost && !window.confirm('보이는 대로 꾸미기로 바꾸면 <style>, 배경 그림, 스크립트 같은 코드는 빠져요.\n그래도 바꿀까요?')) return;
+      rich.innerHTML = RichText.render(code, '', 'paste').innerHTML;
+      prepareRich();
+    }
+    format = next;
+    const html = format === 'html';
+    closePop();
+    if (previewing) setPreview(false);
+    rich.hidden = html;
+    area.hidden = !html;
+    wrap.classList.toggle('is-html', html);
+    buttons.forEach((b, t) => { if (t.htmlOnly) b.hidden = !html; });
+    hint.textContent = html
+      ? 'HTML 블록: 코드가 고친 그대로 들어가요. <style>, 배경 그림, 글꼴도 다 돼요. '
+        + '줄을 바꾸려면 <br>을 넣어요. 눈 모양 [미리보기]를 누르면 손님에게 보일 모습을 볼 수 있어요. '
+        + '[HTML]을 다시 누르면 보이는 대로 꾸미기로 돌아가요.'
+      : '보이는 그대로 꾸며져요. 아이콘에 마우스를 올리면 이름이 나와요. '
+        + '글자를 고르고 단추를 누르면 그 글자만 꾸며져요. [HTML]을 누르면 코드로 직접 쓸 수 있어요.';
+    updateStates();
+    if (!first) (html ? area : rich).focus();
+  }
+
+  if (format === 'html') area.value = String(existing?.body ?? '');
+  else {
+    rich.innerHTML = editorHTMLFrom(existing);
+    prepareRich();
+  }
+  setFormat(format, true);
+
+  shell.append(bar, pop, rich, area, preview);
+  wrap.append(el('span', 'field-label', '내용'), shell, status, hint);
+  return {
+    element: wrap,
+    value: () => (format === 'html' ? area.value : richValue()),
+    format: () => format,
+    focus: () => (format === 'html' ? area : rich).focus(),
+  };
+}
+
+
+/* ---------- 2. 저장하기 ---------- */
+
+const saveTimers = {};
+let savesInFlight = 0;  // 지금 인터넷으로 보내는 중인 저장 개수
+
+// 주인장에게 보여 주는 짧은 알림: 꾸미기 중이면 위쪽 띠에, 아니면 화면 아래 작은 쪽지로
+let toastTimer = null;
+
+function ownerMessage(text, { stay = false } = {}) {
+  if (editing) {
+    $('save-status').textContent = text;
+    return;
+  }
+  const toast = $('toast');
+  clearTimeout(toastTimer);
+  toast.textContent = text;
+  toast.hidden = !text;
+  if (text && !stay) toastTimer = setTimeout(() => { toast.hidden = true; }, 2200);
+}
+
+function showSaveStatus(ok) {
+  if (!owner) return;
+  ownerMessage(
+    ok === null ? '저장 중…'
+      : ok ? '저장했어요 ✓'
+        : '저장하지 못했어요 ✕ 인터넷 연결을 확인하고 다시 해 주세요.',
+    { stay: ok !== true },
+  );
+}
+
+async function saveNow(key) {
+  clearTimeout(saveTimers[key]);
+  delete saveTimers[key];
+  savesInFlight += 1;
+  showSaveStatus(null);
+  const ok = await Store.save(key, state[key]);
+  savesInFlight -= 1;
+  showSaveStatus(ok);
+  return ok;
+}
+
+// 글자를 칠 때마다 저장하지 않고, 손을 멈추면 잠시 뒤에 저장해요
+function saveLater(key) {
+  clearTimeout(saveTimers[key]);
+  showSaveStatus(null);
+  saveTimers[key] = setTimeout(() => saveNow(key), 500);
+}
+
+function flushSaves() {
+  return Promise.all(Object.keys(saveTimers).map((key) => saveNow(key)));
+}
+
+window.addEventListener('pagehide', flushSaves);
+
+// 아직 저장이 안 끝났는데 창을 닫으려 하면 한 번 붙잡아요
+window.addEventListener('beforeunload', (event) => {
+  if (Object.keys(saveTimers).length === 0 && savesInFlight === 0) return;
+  flushSaves();
+  event.preventDefault();
+  event.returnValue = '';
+});
+
+
+/* ---------- 3. 메뉴 탭 ---------- */
+
+const tabs = document.querySelectorAll('.tab');
+const pages = document.querySelectorAll('.page');
+const contentPanel = document.querySelector('.content-panel');
+
+// 창 위 주소창에 보이는 이름
+const ADDRESS = {
+  home: 'home', profile: 'profile', nostalgia: 'ALR-IN', diary: 'diary',
+  photos: 'album', board: 'board', guestbook: 'guestbook', calendar: 'calendar',
+};
+
+// 주소는 대문자·소문자를 가리지 않아요 (#alr-in 으로 와도 낙뢰천공 페이지가 열리고, 주소는 #ALR-IN 으로 고쳐져요)
+const PAGE_OF = Object.fromEntries(Object.entries(ADDRESS).map(([page, name]) => [name.toLowerCase(), page]));
+
+/* 글·사진·일기마다 고유 주소가 있어요 (공유하거나 새 탭으로 열 수 있게)
+     …/#board/글번호   게시판 글 하나
+     …/#album/사진번호  사진 하나 (사진 페이지)
+     …/#diary/일기번호  일기 하나 (펼쳐서 보여 줘요) */
+let currentPage = 'home';
+let photoView = null;   // 사진첩: 지금 크게 보는 사진 id (null = 목록)
+let diaryFocus = null;  // 다이어리: 주소로 연 일기 id
+
+// 사진 주소에는 파일 확장자(.jpg 같은 것)를 빼요
+const photoKey = (id) => String(id).replace(/\.[a-z0-9]+$/i, '');
+const findPhoto = (key) => state.photos.find((p) => p.id === key || photoKey(p.id) === key);
+
+// 지금 보이는 화면의 주소 (예: board/abc123, album/xyz)
+function routeOf(page) {
+  const base = ADDRESS[page] || page;
+  if (page === 'board' && boardView.mode === 'read') return `${base}/${boardView.id}`;
+  if (page === 'photos' && photoView && !editing) return `${base}/${photoKey(photoView)}`;
+  if (page === 'diary' && diaryFocus) return `${base}/${diaryFocus}`;
+  return base;
+}
+
+// 주소창(진짜·꾸밈 둘 다)을 지금 화면에 맞춰요. 방문 기록은 늘리지 않아요
+function syncAddress() {
+  const route = routeOf(currentPage);
+  $('address-page').textContent = route;
+  if (location.hash === `#${route}`) return;
+  try {
+    history.replaceState(history.state, '', `#${route}`);
+  } catch {
+    // 주소를 못 바꿔도 페이지는 잘 바뀌어요
+  }
+}
+
+function showPage(name) {
+  currentPage = name;
+  tabs.forEach((tab) => {
+    tab.setAttribute('aria-current', tab.dataset.page === name ? 'true' : 'false');
+  });
+  pages.forEach((page) => {
+    page.classList.toggle('is-active', page.id === `page-${name}`);
+  });
+  contentPanel.scrollTop = 0;
+  syncAddress();
+}
+
+// 주소(#board/abc)를 읽어서 어느 페이지의 무엇을 볼지 정해요. 페이지 이름을 돌려줘요 (모르는 주소면 null)
+function readRoute() {
+  let name = '';
+  let key = '';
+  try {
+    [name = '', key = ''] = decodeURIComponent(location.hash.slice(1)).split('/');
+  } catch {
+    return null;
+  }
+  const page = PAGE_OF[name.toLowerCase()] || name;
+  if (!page || !document.getElementById(`page-${page}`)) return null;
+  if (page === 'board') {
+    if (key) boardView = { mode: 'read', id: key };
+    else if (boardView.mode === 'read') boardView = { mode: 'list' };
+  }
+  if (page === 'photos') photoView = key ? (findPhoto(key)?.id ?? null) : null;
+  if (page === 'diary') diaryFocus = key && state.diary.some((d) => d.id === key) ? key : null;
+  return page;
+}
+
+// 주소로 연 일기를 화면에 보이게
+function scrollToDiaryFocus() {
+  if (!diaryFocus) return;
+  const entry = document.querySelector(`.diary-entry[data-id="${CSS.escape(diaryFocus)}"]`);
+  entry?.scrollIntoView({ block: 'nearest' });
+}
+
+// 글 제목·사진을 누르거나, 뒤로 가기를 누르거나, 주소를 직접 바꾸면 여기로 와요
+window.addEventListener('hashchange', (event) => {
+  const page = readRoute();
+  if (!page) return;
+  if (introOpen) closeIntro();
+  // 목록에서 글·사진을 열었으면 표시해 둬요 → "← 목록"이 뒤로 가기처럼 돌아가요
+  const from = new URL(event.oldURL).hash.slice(1);
+  if (location.hash.includes('/') && from === (ADDRESS[page] || page)) {
+    try { history.replaceState({ fromList: true }, ''); } catch { /* 괜찮아요 */ }
+  }
+  if (page === 'board') renderBoard();
+  if (page === 'photos') renderGallery();
+  if (page === 'diary') renderDiary();
+  showPage(page);
+  scrollToDiaryFocus();
+});
+
+// "← 목록": 목록에서 열었으면 뒤로 가기, 공유 주소로 바로 왔으면 목록을 새로 보여 줘요
+function backToList(reset) {
+  if (history.state && history.state.fromList) {
+    history.back();
+    return;
+  }
+  reset();
+}
+
+// 다른 페이지로 가는 진짜 링크 (새 탭으로 열기·주소 복사도 돼요)
+function routeLink(route, className, text) {
+  const a = el('a', className, text);
+  a.href = `#${route}`;
+  return a;
+}
+
+tabs.forEach((tab) => {
+  tab.addEventListener('click', () => {
+    // 탭을 누르면 글·사진 하나 보기에서 목록으로 돌아가요
+    const page = tab.dataset.page;
+    if (page === 'board' && boardView.mode === 'read') {
+      boardView = { mode: 'list' };
+      renderBoard();
+    }
+    if (page === 'photos' && photoView) {
+      photoView = null;
+      renderGallery();
+    }
+    if (page === 'diary' && diaryFocus) {
+      diaryFocus = null;
+      renderDiary();
+    }
+    showPage(page);
+  });
+});
+
+
+/* ---------- 4. 주인장 로그인 · 꾸미기 모드 ----------
+   로그인만 하면: 새 일기·글쓰기·사진 올리기 버튼, 글마다 수정·삭제 버튼이 보여요 (네이버 블로그처럼).
+   "✎ 꾸미기"를 누르면: 이름·소개글·프로필 항목·BGM·디데이 같은 홈페이지 꾸밈을 고칠 수 있어요.
+   로그인 안 한 손님에게는 이런 버튼이 하나도 안 보여요. */
+
+let loadFailed = false;  // 처음에 저장소에서 못 불러왔으면 쓰기를 막아요 (빈 내용으로 덮어쓰지 않게)
+
+// 글을 쓰고 고칠 수 있는지 (주인장으로 로그인했고, 내용도 잘 불러왔을 때)
+function canWrite() {
+  return owner && !loadFailed;
+}
+
+function updateOwnerUI() {
+  document.body.classList.toggle('owner', owner);
+  $('edit-toggle').textContent = !owner ? '✎ 주인장 로그인' : editing ? '✎ 꾸미기 끝내기' : '✎ 꾸미기';
+  $('owner-links').hidden = !owner;
+}
+
+function setOwner(on) {
+  owner = on;
+  updateOwnerUI();
+  renderAll();
+}
+
+function setEditing(on) {
+  if (!on) flushSaves();
+  editing = on;
+  document.body.classList.toggle('editing', on);
+  $('edit-bar').hidden = !on;
+  $('save-status').textContent = '';
+  if (on) ownerMessage('');
+  updateOwnerUI();
+  renderAll();
+}
+
+$('edit-toggle').addEventListener('click', async () => {
+  if (loadFailed) {
+    showNotice('인터넷 저장소에 연결되지 않아서 지금은 고칠 수 없어요. 새로고침해 주세요.');
+    return;
+  }
+  if (!owner) {
+    if (await Store.isOwner()) setOwner(true);  // 이미 로그인돼 있던 경우
+    else openLogin();
+    return;
+  }
+  setEditing(!editing);
+});
+
+$('edit-done').addEventListener('click', () => setEditing(false));
+
+// 로그아웃: 쓰던 글이 있으면 한 번은 멈추고 알려 줘요. 한 번 더 누르면 그냥 나가요.
+let logoutArmed = false;
+
+async function logout() {
+  const hasDraft = diaryEditId !== null || boardView.mode === 'write';
+  if (hasDraft && !logoutArmed) {
+    logoutArmed = true;
+    ownerMessage('쓰던 글이 아직 올라가지 않았어요. 한 번 더 누르면 올리지 않고 로그아웃해요.', { stay: true });
+    setTimeout(() => { logoutArmed = false; }, 4000);
+    return;
+  }
+  logoutArmed = false;
+
+  await flushSaves();
+  // 이미 보내는 중인 저장이 끝날 때까지 잠깐 기다려요 (최대 5초)
+  for (let i = 0; i < 50 && savesInFlight > 0; i += 1) await new Promise((r) => setTimeout(r, 100));
+
+  diaryEditId = null;
+  if (boardView.mode === 'write') boardView = { mode: 'list' };
+  catManagerOpen = false;
+  editing = false;
+  document.body.classList.remove('editing');
+  $('edit-bar').hidden = true;
+  await Store.signOut();
+  setOwner(false);
+  ownerMessage('');
+}
+
+$('logout').addEventListener('click', logout);
+$('foot-logout').addEventListener('click', logout);
+
+// 주인장 로그인 창
+const loginDialog = $('login');
+
+function openLogin() {
+  $('login-msg').textContent = '';
+  loginDialog.showModal();
+  $('login-email').focus();
+}
+
+$('login-cancel').addEventListener('click', () => loginDialog.close());
+
+$('login-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submit = form.querySelector('[type="submit"]');
+  submit.disabled = true;
+  $('login-msg').textContent = '확인하는 중…';
+
+  const result = await Store.signIn(form.elements.email.value.trim(), form.elements.password.value);
+  submit.disabled = false;
+  if (!result.ok) {
+    $('login-msg').textContent = result.message;
+    return;
+  }
+  form.reset();
+  loginDialog.close();
+  setOwner(true);
+  ownerMessage('주인장으로 로그인했어요 ♥ 이제 글쓰기 버튼이 보여요');
+});
+
+// 화면 맨 위 알림 띠 (연결 문제 같은 것)
+function showNotice(message) {
+  $('notice').textContent = message;
+  $('notice').hidden = !message;
+}
+
+
+/* ---------- 5. 자유롭게 쓰는 글 상자 (왼쪽 소개, 환영 인사, 자기소개 한마디) ---------- */
+
+function renderFreeText(boxId, key, placeholder) {
+  const box = $(boxId);
+  box.replaceChildren();
+  if (editing) {
+    const rows = Math.max(3, state[key].split('\n').length + 1);
+    box.append(textArea(state[key], placeholder, (value) => {
+      state[key] = value;
+      saveLater(key);
+    }, rows));
+  } else {
+    box.textContent = state[key];
+  }
+}
+
+// 한 줄짜리 글 (이름, 이름 아래 한 줄, 오늘의 기분)
+function renderInlineText(boxId, key, placeholder, maxLength = 30) {
+  const box = $(boxId);
+  box.replaceChildren();
+  if (editing) {
+    const input = textInput(state[key], placeholder, (value) => {
+      state[key] = value;
+      saveLater(key);
+    });
+    input.classList.add('inline-input');
+    input.maxLength = maxLength;
+    box.append(input);
+  } else {
+    box.textContent = state[key];
+  }
+}
+
+// 제목 아래 바로가기 (+ 방명록 남기기, + 사진첩 구경)
+document.querySelectorAll('[data-go]').forEach((link) => {
+  link.addEventListener('click', () => {
+    showPage(link.dataset.go);
+    if (link.dataset.go === 'guestbook') $('gb-writer').focus();
+  });
+});
+
+
+/* ---------- 6. 항목 목록 (프로필 항목, 요즘 나는) ----------
+   편집 모드에서 항목 이름과 내용을 고치고, 순서를 바꾸고, 지우고, 추가할 수 있어요. */
+
+function renderRows(boxId, key, style) {
+  const box = $(boxId);
+  const rows = state[key];
+  box.replaceChildren();
+
+  if (!editing) {
+    if (rows.length === 0) {
+      box.append(el('p', 'empty', '아직 적은 내용이 없어요'));
+      return;
+    }
+    if (style === 'table') {
+      const table = el('table', 'qa');
+      rows.forEach((row) => {
+        const tr = el('tr');
+        tr.append(el('th', '', row.label), el('td', '', row.value || '-'));
+        table.append(tr);
+      });
+      box.append(table);
+    } else {
+      const ul = el('ul', 'now');
+      rows.forEach((row) => {
+        const li = el('li');
+        li.append(el('span', 'label', row.label), document.createTextNode(row.value || '-'));
+        ul.append(li);
+      });
+      box.append(ul);
+    }
+    return;
+  }
+
+  const rerender = () => renderRows(boxId, key, style);
+  const list = el('div', 'row-editor');
+
+  rows.forEach((row, index) => {
+    const line = el('div', 'row-edit');
+
+    const label = textInput(row.label, '항목 이름', (value) => {
+      row.label = value;
+      saveLater(key);
+    });
+    label.classList.add('row-label');
+
+    const value = textInput(row.value, '내용', (text) => {
+      row.value = text;
+      saveLater(key);
+    });
+    value.classList.add('row-value');
+
+    const up = button('▲', 'mini-btn', () => {
+      if (moveItem(rows, index, -1)) { saveNow(key); rerender(); }
+    });
+    up.disabled = index === 0;
+    up.setAttribute('aria-label', '위로 올리기');
+
+    const down = button('▼', 'mini-btn', () => {
+      if (moveItem(rows, index, 1)) { saveNow(key); rerender(); }
+    });
+    down.disabled = index === rows.length - 1;
+    down.setAttribute('aria-label', '아래로 내리기');
+
+    const del = confirmButton('삭제', 'mini-btn danger', '정말 삭제?', () => {
+      rows.splice(rows.indexOf(row), 1);
+      saveNow(key);
+      rerender();
+    });
+
+    line.append(label, value, up, down, del);
+    list.append(line);
+  });
+
+  const add = button('+ 항목 추가', 'mini-btn add', () => {
+    rows.push({ id: uid(), label: '', value: '' });
+    saveNow(key);
+    rerender();
+    box.querySelector('.row-edit:last-child .row-label')?.focus();
+  });
+
+  box.append(list, add);
+}
+
+
+/* ---------- 7. 사진 줄이기 ----------
+   사진첩: 원본은 그대로 저장하고, 목록에 띄울 작은 미리보기를 따로 만들어요.
+           (목록은 미리보기로 빠르게, 누르면 원본으로 크게)
+   프로필 사진·앨범 표지: 작게 보이는 자리라 알맞은 크기로 줄여서 저장해요. */
+
+const MAX_PHOTO_MB = 50;  // 사진 한 장 최대 크기
+
+// 어느 브라우저에서나 보이는 사진 형식. 이 밖의 형식(HEIC 등)은 크기는 그대로 두고 JPG로 바꿔서 올려요.
+const WEB_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'image/bmp'];
+
+// keepAlpha: 투명한 배경을 살려요 (클리커 그림처럼 배경 없는 PNG용)
+async function shrinkImage(file, maxSize = 1600, quality = 0.85, keepAlpha = false) {
+  if (!file.type.startsWith('image/')) throw new Error('사진 파일이 아니에요');
+
+  // 움직이는 GIF는 줄이면 멈춰 버려서 그대로 올려요
+  if (file.type === 'image/gif') {
+    if (file.size > 10 * 1024 * 1024) throw new Error('GIF가 너무 커요');
+    return file;
+  }
+
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, maxSize / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+
+  const ctx = canvas.getContext('2d');
+  if (!keepAlpha) {
+    ctx.fillStyle = '#fff';  // 투명한 부분은 흰색으로
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+
+  // 투명을 살릴 땐 WebP (안 되는 브라우저는 저절로 PNG가 돼요)
+  const type = keepAlpha ? 'image/webp' : 'image/jpeg';
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+  if (!blob) throw new Error('사진을 바꾸지 못했어요');
+  return blob;
+}
+
+const PHOTO_HELP = '사진을 열지 못했어요. 아이폰의 HEIC 사진이라면 JPG로 바꿔서 올려 주세요.';
+const UPLOAD_HELP = '사진을 올리지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.';
+
+// 프로필 사진·앨범 표지처럼 "줄여서 한 장" 올리는 경우
+async function uploadSmall(file, maxSize, keepAlpha = false) {
+  let blob;
+  try {
+    blob = await shrinkImage(file, maxSize, keepAlpha ? 0.9 : 0.85, keepAlpha);
+  } catch {
+    throw new Error(PHOTO_HELP);
+  }
+  try {
+    return await Store.addPhoto(blob);
+  } catch {
+    throw new Error(UPLOAD_HELP);
+  }
+}
+
+
+/* ---------- 8. 프로필 사진 ---------- */
+
+async function renderProfilePhoto() {
+  const box = $('profile-photo');
+  const id = state.profilePhoto;
+  const url = id ? await Store.photoURL(id) : '';
+
+  box.replaceChildren();
+  if (url) {
+    const img = el('img');
+    img.src = url;
+    img.alt = '프로필 사진';
+    box.append(img);
+  } else {
+    box.textContent = editing ? '사진을 올려 주세요' : '';
+  }
+  $('profile-photo-remove').hidden = !id;
+  showSiteIcon();
+  syncSiteIcon();
+}
+
+/* ---------- 8-1. 사이트 아이콘 · 링크 미리보기 사진 ----------
+   프로필 사진을 정사각형으로 잘라서, 늘 같은 이름의 파일 2개로 저장소에 덮어써요.
+     site-icon.png    (192×192)  브라우저 탭 아이콘 · 휴대폰 홈 화면 아이콘
+     site-preview.jpg (600×600)  카톡 등에 주소를 붙였을 때 뜨는 미리보기 사진
+   index.html 머리말이 이 두 주소를 가리켜요. (카톡은 홈피 코드를 실행하지 않아서 주소가 늘 같아야 해요)
+   주인장이 로그인해 있을 때 프로필 사진이 바뀌었으면 알아서 새로 만들어요. */
+const SITE_ICON = 'site-icon.png';
+const SITE_PREVIEW = 'site-preview.jpg';
+
+// 사진 가운데를 정사각형으로 잘라 size×size 이미지 파일로
+function squareImage(img, size, type, quality) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (type === 'image/jpeg') {
+    ctx.fillStyle = '#fff';  // 투명한 부분은 하얗게
+    ctx.fillRect(0, 0, size, size);
+  }
+  const side = Math.min(img.naturalWidth, img.naturalHeight);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('이미지를 만들지 못했어요'))), type, quality);
+  });
+}
+
+let siteIconBusy = false;
+
+async function syncSiteIcon() {
+  const id = state.profilePhoto || null;
+  if (!canWrite() || siteIconBusy || state.siteIcon === id) return;
+  siteIconBusy = true;
+  try {
+    if (id) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.src = await Store.photoURL(id);
+      await img.decode();
+      await Store.putSiteImage(SITE_ICON, await squareImage(img, 192, 'image/png'));
+      await Store.putSiteImage(SITE_PREVIEW, await squareImage(img, 600, 'image/jpeg', 0.88));
+    } else {
+      await Store.removePhoto(SITE_ICON);
+      await Store.removePhoto(SITE_PREVIEW);
+    }
+    state.siteIcon = id;
+    await Store.save('siteIcon', id);  // 조용히 저장 (저장 알림 없이)
+    showSiteIcon();
+  } catch (error) {
+    console.warn('사이트 아이콘을 만들지 못했어요:', error);
+  } finally {
+    siteIconBusy = false;
+  }
+}
+
+// 탭 아이콘을 지금 프로필 사진에 맞게 (예전 아이콘이 브라우저에 남아 있어도 새것으로 바꿔요)
+async function showSiteIcon() {
+  let href = '';
+  if (state.siteIcon) href = `${await Store.photoURL(SITE_ICON)}?v=${encodeURIComponent(state.siteIcon)}`;
+  else if (state.profilePhoto) href = await Store.photoURL(state.profilePhoto);  // 아직 아이콘을 못 만들었으면 프로필 사진 그대로
+  if (href && $('site-icon').getAttribute('href') !== href) $('site-icon').href = href;
+}
+
+$('profile-photo-btn').addEventListener('click', () => $('profile-photo-input').click());
+
+$('profile-photo-input').addEventListener('change', async (event) => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  try {
+    $('save-status').textContent = '사진 올리는 중…';
+    const id = await uploadSmall(file, 800);
+    const old = state.profilePhoto;
+    state.profilePhoto = id;
+    if (await saveNow('profilePhoto') && old) Store.removePhoto(old);
+    renderProfilePhoto();
+  } catch (error) {
+    $('save-status').textContent = error.message;
+  }
+});
+
+armButton($('profile-photo-remove'), '정말 지울까요?', async () => {
+  if (!state.profilePhoto) return;
+  const old = state.profilePhoto;
+  state.profilePhoto = null;
+  if (await saveNow('profilePhoto')) Store.removePhoto(old);
+  renderProfilePhoto();
+});
+
+
+/* ---------- 9. 사진첩 ---------- */
+
+let galleryRender = 0;  // 사진첩을 여러 번 연달아 그릴 때, 마지막 것만 화면에 남겨요
+
+async function renderGallery() {
+  const box = $('gallery');
+  const viewBox = $('photo-view');
+  const photos = state.photos;
+  const token = ++galleryRender;
+
+  // 사진 하나 보기 (…/#album/사진번호) — 꾸미기 모드에서는 목록을 보여 줘요
+  if (photoView && !findPhoto(photoView)) photoView = null;
+  const viewing = Boolean(photoView) && !editing;
+  if (viewing) {
+    const view = await makePhotoView(findPhoto(photoView));
+    if (token !== galleryRender) return;
+    $('page-photos').classList.add('is-viewing');
+    viewBox.replaceChildren(view);
+    box.replaceChildren();
+    if (currentPage === 'photos') syncAddress();
+    renderRecentPhotos();
+    return;
+  }
+
+  const cards = await Promise.all(photos.map(async (photo, index) => {
+    const { full, small } = await photoURLs(photo);
+    const caption = photo.caption || formatDay(photo.createdAt);
+
+    const img = el('img', 'photo-media');
+    img.src = small;
+    img.alt = caption;
+    img.loading = 'lazy';
+
+    if (!editing) {
+      // 누르면 사진 하나 보기 페이지로 (진짜 링크라 새 탭으로도 열려요)
+      const card = routeLink(`${ADDRESS.photos}/${photoKey(photo.id)}`, 'photo-card');
+      const cap = el('span', 'photo-cap', caption);
+      const n = commentCount(`photo:${photo.id}`);
+      if (n) cap.append(el('span', 'comment-cnt', ` [${n}]`));
+      card.append(img, cap);
+      return card;
+    }
+
+    const card = el('div', 'photo-card is-editing');
+    const captionInput = textInput(photo.caption, '사진 제목', (value) => {
+      photo.caption = value;
+      saveLater('photos');
+    });
+
+    const tools = el('div', 'item-tools');
+    const left = button('◀', 'mini-btn', () => {
+      if (moveItem(photos, index, -1)) { saveNow('photos'); renderGallery(); }
+    });
+    left.disabled = index === 0;
+    left.setAttribute('aria-label', '앞으로');
+
+    const right = button('▶', 'mini-btn', () => {
+      if (moveItem(photos, index, 1)) { saveNow('photos'); renderGallery(); }
+    });
+    right.disabled = index === photos.length - 1;
+    right.setAttribute('aria-label', '뒤로');
+
+    const del = confirmButton('삭제', 'mini-btn danger', '정말 삭제?', async () => {
+      state.photos = state.photos.filter((p) => p.id !== photo.id);
+      if (await saveNow('photos')) {
+        Store.removePhoto(photo.id);
+        if (photo.thumb) Store.removePhoto(photo.thumb);
+        forgetComments(`photo:${photo.id}`);
+      }
+      renderGallery();
+      renderNews();
+    });
+
+    tools.append(left, right, del);
+    card.append(img, captionInput, tools);
+    return card;
+  }));
+
+  if (token !== galleryRender) return;
+  $('page-photos').classList.remove('is-viewing');
+  viewBox.replaceChildren();
+  box.replaceChildren(...cards);
+  if (photos.length === 0) {
+    box.append(el('p', 'empty', canWrite() ? '"+ 사진 올리기"를 눌러 첫 사진을 올려 보세요.' : '아직 사진이 없어요.'));
+  }
+  if (currentPage === 'photos') syncAddress();
+  renderRecentPhotos();
+}
+
+// 사진 하나 보기 페이지: 제목·날짜, 큰 사진(누르면 원본), ← 목록 · ◀ 이전 · 다음 ▶ · 공유, 댓글
+async function makePhotoView(photo) {
+  const index = state.photos.indexOf(photo);
+  const { full, small } = await photoURLs(photo);
+  const caption = photo.caption || formatDay(photo.createdAt);
+
+  const article = el('article', 'post-view photo-view');
+  const head = el('div', 'post-head');
+  head.append(el('h3', 'post-view-title', caption), el('span', 'post-date', formatDateTime(photo.createdAt)));
+
+  // 작은 미리보기를 먼저 보여 주고, 원본이 다 불러와지면 바꿔요
+  const pic = button('', 'photo-view-pic', () => openLightbox(full, caption, small));
+  pic.setAttribute('aria-label', `${caption} 원본 크기로 보기`);
+  const img = el('img', 'photo-view-img');
+  img.src = small;
+  img.alt = caption;
+  if (small !== full) {
+    const original = new Image();
+    original.onload = () => { img.src = full; };
+    original.src = full;
+  }
+  pic.append(img);
+
+  const go = (i) => {
+    photoView = state.photos[i].id;
+    renderGallery();
+    contentPanel.scrollTop = 0;
+  };
+  const prev = button('◀ 이전', 'mini-btn', () => go(index - 1));
+  prev.disabled = index <= 0;
+  const next = button('다음 ▶', 'mini-btn', () => go(index + 1));
+  next.disabled = index >= state.photos.length - 1;
+
+  const actions = el('div', 'form-actions');
+  actions.append(
+    button('← 목록', 'mini-btn', () => backToList(() => {
+      photoView = null;
+      renderGallery();
+    })),
+    prev,
+    next,
+    shareButton(() => ({ title: photo.caption || '사진', route: `${ADDRESS.photos}/${photoKey(photo.id)}` })),
+  );
+
+  article.append(head, pic, actions, commentSection(`photo:${photo.id}`, { title: 'COMMENT' }));
+  return article;
+}
+
+// 원본 주소와 미리보기 주소 (미리보기가 없는 옛 사진은 원본을 같이 써요)
+async function photoURLs(photo) {
+  const full = await Store.photoURL(photo.id);
+  const small = photo.thumb ? await Store.photoURL(photo.thumb) : full;
+  return { full, small };
+}
+
+// 홈: 사진첩 맨 앞의 사진 4장
+async function renderRecentPhotos() {
+  const box = $('recent-photos');
+  const recent = state.photos.slice(0, 4);
+  if (recent.length === 0) {
+    box.replaceChildren(el('p', 'empty', '아직 사진이 없어요.'));
+    return;
+  }
+  const thumbs = await Promise.all(recent.map(async (photo) => {
+    const { small } = await photoURLs(photo);
+    const caption = photo.caption || formatDay(photo.createdAt);
+    const thumb = routeLink(`${ADDRESS.photos}/${photoKey(photo.id)}`, 'thumb');
+    thumb.setAttribute('aria-label', caption);
+    const img = el('img');
+    img.src = small;
+    img.alt = caption;
+    thumb.append(img);
+    return thumb;
+  }));
+  box.replaceChildren(...thumbs);
+}
+
+$('photo-add').addEventListener('click', () => $('photo-input').click());
+
+$('photo-input').addEventListener('change', async (event) => {
+  const files = [...event.target.files];
+  event.target.value = '';
+  if (files.length === 0) return;
+
+  const status = $('photo-status');
+  let tooBig = 0;
+  let unreadable = 0;
+  let failed = 0;
+
+  for (const [i, file] of files.entries()) {
+    status.textContent = `사진 올리는 중… (${i + 1}/${files.length})`;
+    if (file.size > MAX_PHOTO_MB * 1024 * 1024) {
+      tooBig += 1;
+      continue;
+    }
+
+    // 1) 미리보기 만들기 — 이때 브라우저가 열 수 있는 사진인지도 확인돼요
+    //    (움직이는 GIF는 미리보기도 원본 그대로 써요)
+    let original;
+    let small;
+    try {
+      original = WEB_TYPES.includes(file.type) ? file : await shrinkImage(file, Infinity, 0.92);
+      small = original.type === 'image/gif' ? original : await shrinkImage(original, 600);
+    } catch {
+      unreadable += 1;
+      continue;
+    }
+
+    // 2) 인터넷 저장소에 원본과 미리보기 올리기
+    try {
+      const id = await Store.addPhoto(original);  // 원본 크기 그대로
+      const thumb = small === original ? null : await Store.addPhoto(small);
+      state.photos.unshift({ id, thumb, caption: '', createdAt: new Date().toISOString() });
+      if (!(await saveNow('photos'))) throw new Error('목록 저장 실패');
+    } catch {
+      failed += 1;
+    }
+  }
+
+  const done = files.length - tooBig - unreadable - failed;
+  const notes = [`${done}장 올렸어요.`];
+  if (tooBig) notes.push(`${tooBig}장은 ${MAX_PHOTO_MB}MB보다 커서 못 올렸어요.`);
+  if (unreadable) notes.push(`${unreadable}장은 ${PHOTO_HELP}`);
+  if (failed) notes.push(`${failed}장은 ${UPLOAD_HELP}`);
+  status.textContent = notes.join(' ');
+  renderGallery();
+  renderNews();
+});
+
+
+/* ---------- 9-1. 링크 배너 (홈 맨 아래) ----------
+   옛날 개인 홈피의 배너 교환처럼, 친구 홈피 배너를 걸어 두는 곳이에요.
+   · 손님: 배너를 누르면 그 홈피가 새 창으로 열려요. 배너가 하나도 없으면 칸 자체가 안 보여요.
+   · 꾸미기 모드: 배너 등록 · 이름/주소 고치기 · 순서 바꾸기 · 삭제
+   움직이는 GIF 배너도 그대로 움직이도록 원본 그대로 올려요. */
+
+const MAX_BANNER_MB = 10;
+// 내 배너를 가져간 친구들이 걸 주소 · 공유 링크 주소
+// (GitHub Pages 주소예요. 나중에 도메인을 사면 여기만 새 주소로 바꾸면 돼요)
+// (새 사이트용 GitHub 아이디 kimnahyoung 의 rastabannest 저장소)
+const SITE_URL = 'https://kimnahyoung.github.io/rastabannest/';
+const SITE_HOST = SITE_URL.replace(/^https?:\/\/|\/$/g, '');  // kimnahyoung.github.io/rastabannest
+
+// 배너 그림 올리기: 브라우저가 바로 보여 줄 수 있는 그림은 원본 그대로 (GIF도 계속 움직여요)
+async function uploadBannerImage(file) {
+  if (file.size > MAX_BANNER_MB * 1024 * 1024) throw new Error(`배너 이미지가 너무 커요 (${MAX_BANNER_MB}MB까지).`);
+  let blob;
+  try {
+    blob = WEB_TYPES.includes(file.type) ? file : await shrinkImage(file, 600, 0.92, true);
+  } catch {
+    throw new Error(PHOTO_HELP);
+  }
+  try {
+    return await Store.addPhoto(blob);
+  } catch {
+    throw new Error(UPLOAD_HELP);
+  }
+}
+
+// 글자를 클립보드에 복사 (안 되는 브라우저는 옛날 방식으로)
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = el('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    Object.assign(area.style, { position: 'fixed', top: '0', left: '0', opacity: '0' });
+    document.body.append(area);
+    area.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    area.remove();
+    return ok;
+  }
+}
+
+// 누르면 복사하고, 잠깐 "복사했어요 ✓"로 바뀌는 버튼
+function copyButton(label, getText) {
+  let timer = null;
+  const b = button(label, 'mini-btn', async () => {
+    const ok = await copyText(await getText());
+    b.textContent = ok ? '복사했어요 ✓' : '복사하지 못했어요 ✕';
+    clearTimeout(timer);
+    timer = setTimeout(() => { b.textContent = label; }, 1600);
+  });
+  return b;
+}
+
+// 공유 버튼: 휴대폰은 공유 창(카톡·메시지 등)을 열고, 컴퓨터는 주소를 복사해요
+//   getInfo() → { title, route }  (route 예: 'board/abc123')
+function shareButton(getInfo) {
+  const label = '공유';
+  let timer = null;
+  const b = button(label, 'mini-btn share-btn', async () => {
+    const { title, route } = getInfo();
+    const url = `${SITE_URL}#${route}`;
+    const phone = typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches;
+    if (phone) {
+      try {
+        await navigator.share({ title: `${title} · Rastabannest`, url });
+        return;
+      } catch (error) {
+        if (error && error.name === 'AbortError') return;  // 공유 창을 그냥 닫은 경우
+      }
+    }
+    const ok = await copyText(url);
+    b.textContent = ok ? '링크 복사했어요 ✓' : '복사하지 못했어요 ✕';
+    clearTimeout(timer);
+    timer = setTimeout(() => { b.textContent = label; }, 1800);
+  });
+  b.title = '주소를 공유해요 (휴대폰은 공유 창, 컴퓨터는 링크 복사)';
+  return b;
+}
+
+/* 내 배너: 친구들이 가져가서 자기 홈피에 거는 배너
+   · 손님: 배너 그림 + 홈피 주소, [주소 복사] [배너 코드 복사] [이미지 저장]
+   · 꾸미기 모드: 올리기 · 바꾸기 · 지우기 */
+async function renderMyBanner() {
+  const sec = $('my-banner-sec');
+  const box = $('my-banner');
+  const id = state.myBanner;
+  sec.hidden = !editing && !id;
+
+  const preview = el('div', 'banner-preview my-banner-img');
+  const info = el('div', 'my-banner-info');
+  box.replaceChildren(preview, info);
+
+  if (id) {
+    const url = await Store.photoURL(id);
+    if (state.myBanner !== id) return;  // 그 사이에 바뀌었으면 그만
+    const img = el('img', 'banner-img');
+    img.src = url;
+    img.alt = 'Rastabannest 배너';
+    preview.append(img);
+
+    // 옛날 홈피 방식 그대로: <a href="홈피 주소"><img src="배너 주소"></a>
+    const code = () => {
+      const size = img.naturalWidth ? ` width="${img.naturalWidth}" height="${img.naturalHeight}"` : '';
+      return `<a href="${SITE_URL}" target="_blank"><img src="${url}" alt="Rastabannest"${size}></a>`;
+    };
+    const ext = (id.split('.').pop() || 'png').toLowerCase();
+    const save = el('a', 'mini-btn', '이미지 저장');
+    save.href = await Store.photoDownloadURL(id, `rastabannest-banner.${ext}`);
+    save.setAttribute('download', '');
+
+    const tools = el('div', 'my-banner-tools');
+    tools.append(copyButton('주소 복사', () => SITE_URL), copyButton('배너 코드 복사', code), save);
+    info.append(el('p', 'my-banner-url', SITE_URL), tools);
+    const intro = state.myBannerText.trim();
+    if (!editing && intro) info.append(el('p', 'banner-tip my-banner-text', intro));
+  } else {
+    preview.classList.add('is-empty');
+    preview.textContent = '내 배너';
+    info.append(el('p', 'banner-tip', '아직 내 배너가 없어요. 친구들이 가져갈 배너를 올려 보세요.'));
+  }
+
+  if (!editing) return;
+
+  // 꾸미기 모드: 올리기 · 바꾸기 · 지우기
+  const fileInput = el('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/*';
+  fileInput.hidden = true;
+  const status = el('p', 'banner-status');
+  status.setAttribute('aria-live', 'polite');
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    status.textContent = '배너 올리는 중…';
+    let image;
+    try {
+      image = await uploadBannerImage(file);
+    } catch (error) {
+      status.textContent = error.message;
+      return;
+    }
+    const old = state.myBanner;
+    state.myBanner = image;
+    if (await saveNow('myBanner')) {
+      if (old) Store.removePhoto(old);
+    } else {
+      state.myBanner = old;
+      Store.removePhoto(image);
+      status.textContent = '저장하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.';
+      return;
+    }
+    renderMyBanner();
+  });
+
+  // 배너 밑 소개 문구 (비워 두면 손님 화면에 안 나와요)
+  const introInput = textInput(state.myBannerText, '배너 소개 문구', (value) => {
+    state.myBannerText = value;
+    saveLater('myBannerText');
+  });
+  introInput.maxLength = 60;
+  introInput.setAttribute('aria-label', '배너 소개 문구');
+  info.append(introInput);
+
+  const edit = el('div', 'item-tools my-banner-edit');
+  edit.append(button(id ? '배너 바꾸기' : '내 배너 올리기', 'mini-btn', () => fileInput.click()));
+  if (id) {
+    edit.append(confirmButton('지우기', 'mini-btn danger', '정말 지울까요?', async () => {
+      const old = state.myBanner;
+      state.myBanner = null;
+      if (await saveNow('myBanner')) Store.removePhoto(old);
+      else state.myBanner = old;
+      renderMyBanner();
+    }));
+  }
+  info.append(edit, status, fileInput);
+  if (!id) info.append(el('p', 'banner-tip', '보통 200×40 이나 88×31 크기예요. 움직이는 GIF도 그대로 움직여요.'));
+}
+
+// 주소를 안전하게: http(s)만 허용하고, https:// 를 안 붙였으면 붙여 줘요
+function safeLink(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return '';
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
+async function renderBanners() {
+  const sec = $('banner-sec');
+  const box = $('banner-list');
+  const banners = state.banners;
+  sec.hidden = !editing && banners.length === 0;
+
+  const items = await Promise.all(banners.map(async (banner, index) => {
+    const img = el('img', 'banner-img');
+    img.src = await Store.photoURL(banner.image);
+    img.alt = banner.name || '배너';
+
+    if (!editing) {
+      const href = safeLink(banner.link);
+      const item = href ? el('a', 'banner') : el('span', 'banner');
+      if (href) {
+        item.href = href;
+        item.target = '_blank';
+        item.rel = 'noopener noreferrer';
+      }
+      if (banner.name) item.title = banner.name;
+      item.append(img);
+      return item;
+    }
+
+    const card = el('div', 'banner-edit');
+    const nameInput = textInput(banner.name || '', '사이트 이름 (선택)', (value) => {
+      banner.name = value;
+      saveLater('banners');
+    });
+    const linkInput = textInput(banner.link || '', '홈피 주소', (value) => {
+      banner.link = value;
+      saveLater('banners');
+    });
+    linkInput.inputMode = 'url';
+
+    const tools = el('div', 'item-tools');
+    const left = button('◀', 'mini-btn', () => {
+      if (moveItem(banners, index, -1)) { saveNow('banners'); renderBanners(); }
+    });
+    left.disabled = index === 0;
+    left.setAttribute('aria-label', '앞으로');
+    const right = button('▶', 'mini-btn', () => {
+      if (moveItem(banners, index, 1)) { saveNow('banners'); renderBanners(); }
+    });
+    right.disabled = index === banners.length - 1;
+    right.setAttribute('aria-label', '뒤로');
+    const del = confirmButton('삭제', 'mini-btn danger', '정말 삭제?', async () => {
+      state.banners = state.banners.filter((b) => b.id !== banner.id);
+      if (await saveNow('banners')) Store.removePhoto(banner.image);
+      renderBanners();
+    });
+    tools.append(left, right, del);
+
+    const fields = el('div', 'banner-fields');
+    fields.append(nameInput, linkInput, tools);
+    card.append(el('div', 'banner-preview'), fields);
+    card.firstChild.append(img);
+    return card;
+  }));
+
+  box.replaceChildren(...items);
+  if (editing) {
+    if (banners.length === 0) box.append(el('p', 'empty', '아직 배너가 없어요. 아래에서 첫 배너를 등록해 보세요.'));
+    box.append(makeBannerForm());
+  }
+}
+
+// 꾸미기 모드: 새 배너 등록 칸
+function makeBannerForm() {
+  const form = el('form', 'banner-add');
+  let picked = null;
+
+  const fileInput = el('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/*';
+  fileInput.hidden = true;
+
+  const preview = el('div', 'banner-preview is-empty', '이미지');
+  const pick = button('이미지 고르기', 'mini-btn', () => fileInput.click());
+  const linkInput = textInput('', '홈피 주소', () => {});
+  linkInput.inputMode = 'url';
+  const nameInput = textInput('', '사이트 이름 (선택)', () => {});
+  const submit = el('button', 'btn', '+ 배너 등록');
+  submit.type = 'submit';
+  const status = el('p', 'banner-status');
+  status.setAttribute('aria-live', 'polite');
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    picked = file;
+    const img = el('img', 'banner-img');
+    img.src = URL.createObjectURL(file);
+    img.alt = '고른 배너';
+    preview.classList.remove('is-empty');
+    preview.replaceChildren(img);
+    status.textContent = '';
+  });
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!picked) { status.textContent = '먼저 배너 이미지를 골라 주세요.'; return; }
+    if (linkInput.value.trim() && !safeLink(linkInput.value)) {
+      status.textContent = '주소가 이상해요. https:// 로 시작하는 홈피 주소를 넣어 주세요.';
+      linkInput.focus();
+      return;
+    }
+    submit.disabled = true;
+    status.textContent = '배너 올리는 중…';
+    let image;
+    try {
+      image = await uploadBannerImage(picked);
+    } catch (error) {
+      submit.disabled = false;
+      status.textContent = error.message;
+      return;
+    }
+
+    state.banners.push({ id: uid(), image, link: linkInput.value.trim(), name: nameInput.value.trim() });
+    const ok = await saveNow('banners');
+    submit.disabled = false;
+    if (!ok) {
+      state.banners.pop();
+      Store.removePhoto(image);
+      status.textContent = '저장하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.';
+      return;
+    }
+    renderBanners();
+  });
+
+  const row = el('div', 'banner-add-row');
+  row.append(preview, pick);
+  const fields = el('div', 'banner-fields');
+  fields.append(linkInput, nameInput, submit);
+  form.append(el('p', 'banner-add-title', '새 배너 걸기'), row, fields, status, fileInput,
+    el('p', 'banner-tip', '옛날 홈피 배너는 보통 200×40 이나 88×31 크기예요. 움직이는 GIF도 그대로 움직여요.'));
+  return form;
+}
+
+/* ---------- 9-2. 인트로 화면 ----------
+   주소 뒤에 # 없이(사이트 주소만) 들어오면 주인장이 정한 이미지가 먼저 떠요.
+   아무 데나 누르면(또는 Enter) 홈으로 들어가면서 BGM도 시작돼요. #guestbook 처럼 주소를 붙여서 오면 인트로 없이 바로 그 페이지로.
+   이미지가 없으면 인트로 없이 바로 홈이에요. */
+
+const intro = $('intro');
+let introOpen = !intro.hidden;  // index.html 이 주소를 보고 미리 펼쳐 둔 경우
+
+// 인트로 그림 위에 얹는 작은 번개 (그림은 style.css의 .intro-bolt)
+function introBolt() {
+  const bolt = el('span', 'intro-bolt');
+  bolt.setAttribute('aria-hidden', 'true');
+  return bolt;
+}
+
+async function openIntro() {
+  const { image, text } = state.intro;
+  if (!image) {
+    closeIntro();
+    return;
+  }
+  const img = el('img', 'intro-img');
+  img.src = await Store.photoURL(image);
+  img.alt = '';
+  img.draggable = false;
+  $('intro-pic').replaceChildren(img, introBolt());  // 그림 위 작은 번개 장식
+  $('intro-text').textContent = text.trim();
+  $('intro-text').hidden = !text.trim();
+  introOpen = true;
+  intro.hidden = false;
+  intro.classList.add('is-ready');
+  intro.focus({ preventScroll: true });
+}
+
+function closeIntro() {
+  introOpen = false;
+  intro.hidden = true;
+  intro.classList.remove('is-ready');
+}
+
+function enterHome() {
+  if (!introOpen) return;
+  closeIntro();
+  showPage('home');  // 주소가 …/#home 이 돼요
+  // 옛날 홈피처럼 들어가는 순간 BGM 시작! (손님이 직접 누른 순간이라 브라우저가 소리를 허락해 줘요)
+  // (내용을 다 불러오기 전에 눌러도 오류가 나지 않게 ?. 로 살펴봐요)
+  if (state.bgm?.tracks?.length && !bgmPlaying) $('bgm-play').click();
+}
+
+intro.addEventListener('click', enterHome);
+intro.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    enterHome();
+  }
+});
+
+// 꾸미기 모드: 홈 맨 아래 "INTRO" 칸에서 이미지 · 문구 정하기
+async function renderIntroSetting() {
+  const sec = $('intro-setting');
+  const box = $('intro-edit');
+  sec.hidden = !editing;
+  box.replaceChildren();
+  if (!editing) return;
+
+  const id = state.intro.image;
+  const preview = el('div', 'banner-preview my-banner-img intro-preview');
+  const info = el('div', 'my-banner-info');
+  box.append(preview, info);
+
+  if (id) {
+    const img = el('img', 'banner-img');
+    img.src = await Store.photoURL(id);
+    if (state.intro.image !== id || !editing) return;  // 그 사이에 바뀌었으면 그만
+    img.alt = '인트로 이미지';
+    preview.append(img);
+  } else {
+    preview.classList.add('is-empty');
+    preview.textContent = '인트로 없음';
+  }
+
+  const fileInput = el('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/*';
+  fileInput.hidden = true;
+  const status = el('p', 'banner-status');
+  status.setAttribute('aria-live', 'polite');
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    status.textContent = '인트로 이미지 올리는 중…';
+    let image;
+    try {
+      image = await uploadSmall(file, 1600, true);  // 큰 사진은 1600px로 줄여요 (GIF는 그대로 움직여요)
+    } catch (error) {
+      status.textContent = error.message;
+      return;
+    }
+    const old = state.intro.image;
+    state.intro.image = image;
+    if (await saveNow('intro')) {
+      if (old) Store.removePhoto(old);
+      renderIntroSetting();
+    } else {
+      state.intro.image = old;
+      Store.removePhoto(image);
+      status.textContent = '저장하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.';
+    }
+  });
+
+  const textField = textInput(state.intro.text, '인트로 문구', (value) => {
+    state.intro.text = value;
+    saveLater('intro');
+  });
+  textField.maxLength = 40;
+  textField.setAttribute('aria-label', '인트로 문구');
+
+  const tools = el('div', 'item-tools my-banner-edit');
+  tools.append(button(id ? '이미지 바꾸기' : '인트로 이미지 올리기', 'mini-btn', () => fileInput.click()));
+  if (id) {
+    tools.append(
+      button('미리보기', 'mini-btn', () => openIntro()),
+      confirmButton('지우기', 'mini-btn danger', '정말 지울까요?', async () => {
+        const old = state.intro.image;
+        state.intro.image = null;
+        if (await saveNow('intro')) Store.removePhoto(old);
+        else state.intro.image = old;
+        renderIntroSetting();
+      }),
+    );
+  }
+
+  info.append(
+    tools,
+    textField,
+    status,
+    fileInput,
+    el('p', 'banner-tip', id
+      ? `주소창에 ${SITE_HOST} 만 치고 들어오면 이 화면이 먼저 떠요. 누르면 홈으로 들어가요.`
+      : '이미지를 올리면, 처음 들어올 때 그 이미지가 먼저 뜨고 누르면 홈으로 들어가요. 움직이는 GIF도 돼요.'),
+  );
+}
+
+// 사진 크게 보기
+const lightbox = $('lightbox');
+
+// 작은 미리보기를 먼저 보여 주고, 원본이 다 불러와지면 바꿔요
+function openLightbox(url, caption, preview, photoId) {
+  const img = el('img', 'photo-media');
+  img.src = preview || url;
+  img.alt = caption;
+  if (preview && preview !== url) {
+    const original = new Image();
+    original.onload = () => { if (img.isConnected) img.src = url; };
+    original.src = url;
+  }
+  $('lightbox-body').replaceChildren(img, el('p', 'lightbox-cap', caption));
+  // 사진 밑에 댓글 (댓글 숫자가 바뀌면 사진첩 카드의 [숫자]도 고쳐요)
+  if (photoId) {
+    $('lightbox-body').append(commentSection(`photo:${photoId}`, { title: 'COMMENT', onChange: () => renderGallery() }));
+  }
+  lightbox.showModal();
+}
+
+$('lightbox-close').addEventListener('click', () => lightbox.close());
+
+// 사진 바깥(어두운 부분)을 눌러도 닫혀요
+lightbox.addEventListener('click', (event) => {
+  if (event.target === lightbox) lightbox.close();
+});
+
+
+/* ---------- 10. 다이어리 ---------- */
+
+function renderDiary() {
+  if (diaryFocus && !state.diary.some((d) => d.id === diaryFocus)) diaryFocus = null;  // 지워진 일기
+  const editorBox = $('diary-editor');
+  editorBox.replaceChildren();
+  if (canWrite() && diaryEditId) {
+    // 같은 글을 쓰는 중이면 쓰던 칸을 그대로 다시 붙여요 (꾸미기를 켜고 꺼도 내용이 안 날아가요)
+    if (!diaryForm || diaryForm.dataset.for !== String(diaryEditId)) diaryForm = makeDiaryForm();
+    editorBox.append(diaryForm);
+  } else {
+    diaryForm = null;
+  }
+
+  const entries = [...state.diary].sort((a, b) =>
+    b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)));
+
+  const list = $('diary-list');
+  list.replaceChildren(...entries.map((entry, index) => {
+    const details = el('details', 'diary-entry');
+    details.dataset.id = entry.id;
+    // 주소(…/#diary/일기번호)로 왔으면 그 일기를, 아니면 맨 위 일기를 펼쳐요
+    details.open = diaryFocus ? entry.id === diaryFocus : index === 0;
+
+    const summary = el('summary');
+    summary.append(
+      el('span', 'diary-date', formatDay(entry.date)),
+      el('span', 'diary-title', entry.title || '(제목 없음)'),
+    );
+
+    const body = el('div', 'diary-body');
+    if (entry.meta) body.append(el('p', 'diary-meta', entry.meta));
+    body.append(renderPostBody(entry));
+
+    // 공유는 누구나, 수정·삭제는 주인장만
+    const tools = el('div', 'item-tools');
+    tools.append(shareButton(() => ({ title: entry.title || '일기', route: `${ADDRESS.diary}/${entry.id}` })));
+    body.append(tools);
+
+    if (canWrite()) {
+      tools.append(
+        button('수정', 'mini-btn', () => {
+          diaryEditId = entry.id;
+          renderDiary();
+          $('diary-editor').scrollIntoView({ block: 'nearest' });
+        }),
+        confirmButton('삭제', 'mini-btn danger', '정말 삭제?', () => {
+          state.diary = state.diary.filter((d) => d.id !== entry.id);
+          saveNow('diary');
+          renderDiary();
+          renderNews();
+        }),
+      );
+    }
+
+    details.append(summary, body);
+    return details;
+  }));
+
+  if (entries.length === 0) list.append(el('p', 'empty', '아직 일기가 없어요.'));
+  if (currentPage === 'diary') syncAddress();
+}
+
+function makeDiaryForm() {
+  const existing = state.diary.find((d) => d.id === diaryEditId);
+  const form = el('form', 'post-form');
+  form.dataset.for = String(diaryEditId);
+
+  const date = el('input', 'edit-input');
+  date.type = 'date';
+  date.value = existing?.date || todayISO();
+  date.required = true;
+
+  const meta = textInput(existing?.meta || '', '날씨 · 기분', () => {});
+  const title = textInput(existing?.title || '', '제목', () => {});
+  title.required = true;
+  title.maxLength = 100;
+  const editor = bodyEditor(existing, '오늘 있었던 일을 적어요');
+
+  const actions = el('div', 'form-actions');
+  const submit = el('button', 'btn', existing ? '수정하기' : '올리기');
+  submit.type = 'submit';
+  actions.append(
+    button('취소', 'mini-btn', () => { diaryEditId = null; renderDiary(); }),
+    submit,
+  );
+
+  form.append(field('날짜', date), field('날씨·기분 (안 써도 돼요)', meta), field('제목', title), editor.element, actions);
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const data = { date: date.value, meta: meta.value.trim(), title: title.value.trim(), body: editor.value(), format: editor.format() };
+    if (existing) {
+      Object.assign(existing, data, { updatedAt: new Date().toISOString() });
+    } else {
+      state.diary.push({ id: uid(), createdAt: new Date().toISOString(), ...data });
+    }
+    saveNow('diary');
+    diaryEditId = null;
+    renderDiary();
+    renderNews();
+  });
+
+  setTimeout(() => title.focus(), 0);
+  return form;
+}
+
+$('diary-new').addEventListener('click', () => {
+  diaryEditId = 'new';
+  renderDiary();
+});
+
+
+/* ---------- 10-1. 낙뢰천공 (…/#ALR-IN) ----------
+   캐릭터 두 명의 카드, 서사 타임라인, 소중한 물건, 둘이 나누는 대화(말풍선).
+   손님에게는 예쁘게 보여 주고, 꾸미기 모드에서는 전부 고치고 · 더하고 · 지울 수 있어요.
+   캐릭터 1(왼쪽)은 보라, 캐릭터 2(오른쪽)는 형광 파랑이에요. (디데이 하트처럼) */
+
+// 저장된 내용이 이상한 모양이어도 화면이 깨지지 않게 다듬어요
+function normalizeNostalgia() {
+  const str = (v) => (typeof v === 'string' ? v : '');
+  const pic = (v) => (typeof v === 'string' && v ? v : null);
+  const objects = (list) => (Array.isArray(list) ? list.filter((x) => x && typeof x === 'object') : []);
+
+  const chars = Array.isArray(state.nsChars) ? state.nsChars : [];
+  state.nsChars = [0, 1].map((i) => {
+    const c = chars[i] && typeof chars[i] === 'object' ? chars[i] : {};
+    return {
+      id: str(c.id) || `ch-${i + 1}`, photo: pic(c.photo),
+      name: str(c.name), title: str(c.title), info: str(c.info), quote: str(c.quote), desc: str(c.desc),
+      keywords: Array.isArray(c.keywords) ? c.keywords.filter((k) => typeof k === 'string' && k.trim()) : [],
+    };
+  });
+  state.nsTimeline = objects(state.nsTimeline).map((t) => ({
+    id: str(t.id) || uid(), label: str(t.label), title: str(t.title), body: str(t.body),
+  }));
+  state.nsItems = objects(state.nsItems).map((t) => ({
+    id: str(t.id) || uid(), photo: pic(t.photo), name: str(t.name),
+    owner: t.owner === 0 || t.owner === 1 ? t.owner : null, desc: str(t.desc),
+  }));
+  state.nsTalk = objects(state.nsTalk).map((t) => ({
+    id: str(t.id) || uid(), who: t.who === 1 || t.who === 'note' ? t.who : 0, text: str(t.text),
+  }));
+}
+
+// 이름을 아직 안 적었으면 "캐릭터 1"
+const nsName = (i) => state.nsChars[i].name.trim() || `캐릭터 ${i + 1}`;
+const nsHasChar = (c) => Boolean(c.photo || c.name.trim() || c.title.trim() || c.info.trim()
+  || c.quote.trim() || c.desc.trim() || c.keywords.length);
+
+// 저장소 사진을 넣은 <img> (주소는 바로 나와요)
+function nsImage(id, alt, className) {
+  const img = el('img', className);
+  img.alt = alt;
+  img.loading = 'lazy';
+  Store.photoURL(id).then((url) => { img.src = url; });
+  return img;
+}
+
+// 누르면 크게 보는 사진
+function nsZoomPic(id, caption, className) {
+  const pic = button('', className, async () => openLightbox(await Store.photoURL(id), caption));
+  pic.setAttribute('aria-label', `${caption} 크게 보기`);
+  pic.append(nsImage(id, caption));
+  return pic;
+}
+
+function renderNostalgia() {
+  renderNsChars();
+  renderNsTimeline();
+  renderNsItems();
+  renderNsTalk();
+  const anything = state.nsChars.some(nsHasChar) || state.nsTimeline.length || state.nsItems.length || state.nsTalk.length;
+  $('ns-empty').hidden = editing || Boolean(anything);
+}
+
+/* 꾸미기 모드 도우미 */
+
+// 사진 올리기 · 바꾸기 · 지우기 버튼 (올리면 저장하고, 예전 사진은 창고에서 지워요)
+function nsPhotoTools(target, key, maxSize) {
+  const tools = el('div', 'ns-photo-tools');
+  const fileInput = el('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/*';
+  fileInput.hidden = true;
+  const status = el('span', 'ns-status');
+  status.setAttribute('aria-live', 'polite');
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    status.textContent = '사진 올리는 중…';
+    let id;
+    try {
+      id = await uploadSmall(file, maxSize, true);  // 배경이 투명한 그림도 그대로 (GIF는 움직이는 채로)
+    } catch (error) {
+      status.textContent = error.message;
+      return;
+    }
+    const old = target.photo;
+    target.photo = id;
+    if (await saveNow(key)) {
+      if (old) Store.removePhoto(old);
+      renderNostalgia();
+    } else {
+      target.photo = old;
+      Store.removePhoto(id);
+      status.textContent = '저장하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.';
+    }
+  });
+
+  tools.append(button(target.photo ? '사진 바꾸기' : '사진 올리기', 'mini-btn', () => fileInput.click()));
+  if (target.photo) {
+    tools.append(confirmButton('사진 지우기', 'mini-btn danger', '정말 지울까요?', async () => {
+      const old = target.photo;
+      target.photo = null;
+      if (await saveNow(key)) Store.removePhoto(old);
+      else target.photo = old;
+      renderNostalgia();
+    }));
+  }
+  tools.append(fileInput, status);
+  return tools;
+}
+
+// 사진 미리보기 칸 (꾸미기 모드)
+function nsPhotoPreview(id, className) {
+  const box = el('div', `ns-photo ${className || ''}`);
+  if (id) box.append(nsImage(id, ''));
+  else box.append(el('span', 'ns-photo-empty', '사진 없음'));
+  return box;
+}
+
+// ▲ ▼ 삭제 (목록 안 순서 바꾸기·지우기)
+function nsItemTools(list, item, key) {
+  const tools = el('div', 'ns-tools');
+  const index = list.indexOf(item);
+  const move = (direction) => () => {
+    if (moveItem(list, list.indexOf(item), direction)) {
+      saveNow(key);
+      renderNostalgia();
+    }
+  };
+  const up = button('▲', 'mini-btn', move(-1));
+  up.disabled = index === 0;
+  up.setAttribute('aria-label', '위로');
+  const down = button('▼', 'mini-btn', move(1));
+  down.disabled = index === list.length - 1;
+  down.setAttribute('aria-label', '아래로');
+  const del = confirmButton('삭제', 'mini-btn danger', '정말 삭제?', async () => {
+    list.splice(list.indexOf(item), 1);
+    if (await saveNow(key) && item.photo) Store.removePhoto(item.photo);
+    renderNostalgia();
+  });
+  tools.append(up, down, del);
+  return tools;
+}
+
+// 한 줄 칸 · 여러 줄 칸 (적으면 잠시 뒤 저장)
+function nsInput(target, prop, key, label, placeholder, maxLength) {
+  const input = textInput(target[prop], placeholder, (value) => {
+    target[prop] = value;
+    saveLater(key);
+  });
+  if (maxLength) input.maxLength = maxLength;
+  return field(label, input);
+}
+
+function nsArea(target, prop, key, label, placeholder, rows) {
+  const area = textArea(target[prop], placeholder, (value) => {
+    target[prop] = value;
+    saveLater(key);
+  }, Math.max(rows, target[prop].split('\n').length + 1));
+  return field(label, area);
+}
+
+// "+ 추가" 버튼: 새 칸을 만들고 첫 칸에 바로 글을 쓸 수 있게
+function nsAddButton(label, boxId, onAdd) {
+  return button(label, 'mini-btn add', () => {
+    onAdd();
+    renderNostalgia();
+    $(boxId).querySelector('.ns-edit:last-of-type input, .ns-edit:last-of-type textarea')?.focus();
+  });
+}
+
+/* 1) 캐릭터 카드 두 장 */
+
+function renderNsChars() {
+  const box = $('ns-chars');
+  if (editing) {
+    box.replaceChildren(...state.nsChars.map(nsCharEditor));
+    return;
+  }
+  box.replaceChildren(...state.nsChars.map((c, i) => (nsHasChar(c) ? nsCharCard(c, i) : null)).filter(Boolean));
+}
+
+const HANGUL = /[ㄱ-ㆎ가-힣]/;  // 한글 글자(자모 포함)가 하나라도 있는지
+
+function nsCharCard(c, i) {
+  const card = el('article', `ns-char ns-c${i}`);
+  if (c.photo) card.append(nsZoomPic(c.photo, nsName(i), 'ns-photo'));
+  if (c.name.trim()) card.append(el('h3', 'ns-name', c.name));
+  if (c.title.trim()) card.append(el('p', 'ns-title', c.title));
+  if (c.info.trim()) card.append(el('p', 'ns-info', c.info));
+  // 대사: 영어만 있으면 만년필 필기체, 한글이 들어 있으면 자기소개와 같은 명조로 (is-hangul)
+  if (c.quote.trim()) card.append(el('p', HANGUL.test(c.quote) ? 'ns-quote is-hangul' : 'ns-quote', c.quote.trim()));
+  if (c.desc.trim()) card.append(el('p', 'ns-desc', c.desc.trim()));
+  if (c.keywords.length) {
+    const list = el('ul', 'ns-keywords');
+    c.keywords.forEach((k) => list.append(el('li', '', k.trim())));
+    card.append(list);
+  }
+  return card;
+}
+
+function nsCharEditor(c, i) {
+  const key = 'nsChars';
+  const box = el('div', `ns-edit ns-c${i}`);
+  const head = el('div', 'ns-edit-head');
+  head.append(el('span', 'ns-edit-title', `캐릭터 ${i + 1} (${i === 0 ? '보라' : '형광 파랑'})`));
+
+  const top = el('div', 'ns-edit-photo');
+  top.append(nsPhotoPreview(c.photo, 'is-small'), nsPhotoTools(c, key, 800));
+
+  const keywords = textInput(c.keywords.join(', '), '키워드', (value) => {
+    c.keywords = value.split(',').map((k) => k.trim()).filter(Boolean);
+    saveLater(key);
+  });
+
+  box.append(
+    head,
+    top,
+    nsInput(c, 'name', key, '이름', '', 30),
+    nsInput(c, 'title', key, '한 줄 소개', '', 40),
+    nsInput(c, 'info', key, '기본 정보', '', 40),
+    nsArea(c, 'quote', key, '대사', '캐릭터를 잘 보여 주는 대사 한마디', 2),
+    nsArea(c, 'desc', key, '설정', '간단한 설정을 적어요', 4),
+    field('키워드 (쉼표 , 로 나눠 적어요)', keywords),
+  );
+  return box;
+}
+
+/* 2) 서사 타임라인 */
+
+function renderNsTimeline() {
+  const box = $('ns-timeline');
+  const list = state.nsTimeline;
+  $('ns-timeline-sec').hidden = !editing && list.length === 0;
+
+  if (editing) {
+    const key = 'nsTimeline';
+    const editors = list.map((t, index) => {
+      const card = el('div', 'ns-edit');
+      const head = el('div', 'ns-edit-head');
+      head.append(el('span', 'ns-edit-title', `#${index + 1}`), nsItemTools(list, t, key));
+      card.append(
+        head,
+        nsInput(t, 'label', key, '띠 문구 (작은 이름표)', '', 60),
+        nsInput(t, 'title', key, '제목', '', 60),
+        nsArea(t, 'body', key, '내용', '이 시기에 있었던 일을 적어요', 5),
+      );
+      return card;
+    });
+    const wrap = el('div', 'ns-edit-list');
+    wrap.append(...editors);
+    box.replaceChildren(wrap, nsAddButton('+ 타임라인 추가', 'ns-timeline', () => {
+      list.push({ id: uid(), label: '', title: '', body: '' });
+      saveNow(key);
+    }));
+    return;
+  }
+
+  const ol = el('ol', 'box ns-timeline');
+  list.forEach((t) => {
+    if (!t.label.trim() && !t.title.trim() && !t.body.trim()) return;
+    const li = el('li', 'ns-tl');
+    if (t.label.trim()) li.append(el('span', 'ns-tl-label', t.label));
+    if (t.title.trim()) li.append(el('h4', 'ns-tl-title', t.title));
+    if (t.body.trim()) li.append(el('p', 'ns-tl-body', t.body.trim()));
+    ol.append(li);
+  });
+  box.replaceChildren(ol);
+}
+
+/* 3) 소중한 물건 */
+
+function renderNsItems() {
+  const box = $('ns-items');
+  const list = state.nsItems;
+  $('ns-items-sec').hidden = !editing && list.length === 0;
+
+  if (editing) {
+    const key = 'nsItems';
+    const editors = list.map((item, index) => {
+      const card = el('div', 'ns-edit');
+      const head = el('div', 'ns-edit-head');
+      head.append(el('span', 'ns-edit-title', `물건 ${index + 1}`), nsItemTools(list, item, key));
+
+      const top = el('div', 'ns-edit-photo');
+      top.append(nsPhotoPreview(item.photo, 'is-small is-item'), nsPhotoTools(item, key, 1200));
+
+      const owner = el('select', 'edit-input');
+      [['', '정하지 않음'], ['0', nsName(0)], ['1', nsName(1)]].forEach(([value, text]) => {
+        const option = el('option', '', text);
+        option.value = value;
+        owner.append(option);
+      });
+      owner.value = item.owner === null ? '' : String(item.owner);
+      owner.addEventListener('change', () => {
+        item.owner = owner.value === '' ? null : Number(owner.value);
+        saveNow(key);
+      });
+
+      card.append(
+        head,
+        top,
+        nsInput(item, 'name', key, '이름', '', 40),
+        field('누구의 물건?', owner),
+        nsArea(item, 'desc', key, '설명', '어떤 물건인지, 왜 소중한지', 3),
+      );
+      return card;
+    });
+    const wrap = el('div', 'ns-edit-list');
+    wrap.append(...editors);
+    box.replaceChildren(wrap, nsAddButton('+ 물건 추가', 'ns-items', () => {
+      list.push({ id: uid(), photo: null, name: '', owner: null, desc: '' });
+      saveNow(key);
+    }));
+    return;
+  }
+
+  const grid = el('div', 'ns-items');
+  list.forEach((item) => {
+    const card = el('article', `ns-item${item.owner === null ? '' : ` ns-c${item.owner}`}`);
+    const name = item.name.trim() || '소중한 물건';
+    if (item.photo) card.append(nsZoomPic(item.photo, name, 'ns-item-pic'));
+    const head = el('div', 'ns-item-head');
+    if (item.owner !== null) head.append(el('span', 'ns-owner', nsName(item.owner)));
+    head.append(el('h4', 'ns-item-name', name));
+    card.append(head);
+    if (item.desc.trim()) card.append(el('p', 'ns-item-desc', item.desc.trim()));
+    grid.append(card);
+  });
+  box.replaceChildren(grid);
+}
+
+/* 4) 대화 (프로필 사진 + 말풍선) */
+
+function renderNsTalk() {
+  const box = $('ns-talk');
+  const list = state.nsTalk;
+  $('ns-talk-sec').hidden = !editing && list.length === 0;
+
+  if (editing) {
+    const key = 'nsTalk';
+    const editors = list.map((line) => {
+      const card = el('div', `ns-edit ns-talk-edit${line.who === 'note' ? '' : ` ns-c${line.who}`}`);
+      const who = el('select', 'edit-input ns-who');
+      who.setAttribute('aria-label', '누가 말해요?');
+      [['0', nsName(0)], ['1', nsName(1)], ['note', '지문 (가운데 작은 글)']].forEach(([value, text]) => {
+        const option = el('option', '', text);
+        option.value = value;
+        who.append(option);
+      });
+      who.value = String(line.who);
+      who.addEventListener('change', () => {
+        line.who = who.value === 'note' ? 'note' : Number(who.value);
+        saveNow(key);
+        renderNostalgia();
+      });
+
+      const head = el('div', 'ns-edit-head');
+      head.append(who, nsItemTools(list, line, key));
+      const text = textArea(line.text, line.who === 'note' ? '지문' : '대사', (value) => {
+        line.text = value;
+        saveLater(key);
+      }, Math.max(2, line.text.split('\n').length + 1));
+      text.setAttribute('aria-label', '대사');
+      card.append(head, text);
+      return card;
+    });
+    const wrap = el('div', 'ns-edit-list');
+    wrap.append(...editors);
+    box.replaceChildren(wrap, nsAddButton('+ 대사 추가', 'ns-talk', () => {
+      // 마지막에 말한 사람과 번갈아 가며
+      const last = [...list].reverse().find((l) => l.who !== 'note');
+      list.push({ id: uid(), who: last && last.who === 0 ? 1 : 0, text: '' });
+      saveNow(key);
+    }));
+    return;
+  }
+
+  const talk = el('div', 'box ns-talk');
+  list.forEach((line) => {
+    const text = line.text.trim();
+    if (!text) return;
+    if (line.who === 'note') {
+      talk.append(el('p', 'ns-note', text));
+      return;
+    }
+    const i = line.who;
+    const row = el('div', `ns-line ns-c${i}${i === 1 ? ' is-right' : ''}`);
+    const avatar = el('div', 'ns-avatar');
+    const c = state.nsChars[i];
+    if (c.photo) avatar.append(nsImage(c.photo, ''));
+    else avatar.append(el('span', 'ns-avatar-letter', nsName(i).slice(0, 1)));
+    const body = el('div', 'ns-line-body');
+    body.append(el('span', 'ns-speaker', nsName(i)), el('p', 'ns-say', text));
+    row.append(avatar, body);
+    talk.append(row);
+  });
+  box.replaceChildren(talk);
+}
+
+
+/* ---------- 11. 게시판 (카테고리별 글) ---------- */
+
+function catExists(id) {
+  return state.board.cats.some((c) => c.id === id);
+}
+
+function catName(id) {
+  return state.board.cats.find((c) => c.id === id)?.name || '분류 없음';
+}
+
+function renderBoard() {
+  if (boardFilter !== 'all' && boardFilter !== 'none' && !catExists(boardFilter)) boardFilter = 'all';
+  renderCatChips();
+
+  const manager = $('board-cat-manager');
+  manager.replaceChildren();
+  if (canWrite() && catManagerOpen) manager.append(makeCatManager());
+
+  const view = $('board-view');
+  if (boardView.mode === 'write' && canWrite()) {
+    // 같은 글을 쓰는 중이면 쓰던 칸을 그대로 다시 붙여요
+    const key = String(boardView.id ?? 'new');
+    if (!postForm || postForm.dataset.for !== key) {
+      postForm = makePostForm(boardView.id);
+      postForm.dataset.for = key;
+    }
+    view.replaceChildren(postForm);
+    if (currentPage === 'board') syncAddress();
+    return;
+  }
+  postForm = null;
+  if (boardView.mode === 'read') view.replaceChildren(makePostView(boardView.id));
+  else view.replaceChildren(makePostList());
+  if (currentPage === 'board') syncAddress();  // 글을 열면 …/#board/글번호, 목록이면 …/#board
+}
+
+// 카테고리 버튼 줄
+function renderCatChips() {
+  const bar = $('board-cats');
+  const posts = state.board.posts;
+  bar.replaceChildren();
+
+  const chip = (id, name, count) => {
+    const b = button(`${name} (${count})`, 'cat-chip', () => {
+      boardFilter = id;
+      boardView = { mode: 'list' };
+      renderBoard();
+    });
+    b.setAttribute('aria-pressed', String(boardFilter === id));
+    return b;
+  };
+
+  bar.append(chip('all', '전체', posts.length));
+  state.board.cats.forEach((cat) => {
+    bar.append(chip(cat.id, cat.name || '(이름 없음)', posts.filter((p) => p.catId === cat.id).length));
+  });
+
+  const uncategorized = posts.filter((p) => !catExists(p.catId)).length;
+  if (uncategorized) bar.append(chip('none', '분류 없음', uncategorized));
+
+  if (canWrite()) {
+    bar.append(button(catManagerOpen ? '카테고리 관리 닫기' : '⚙ 카테고리 관리', 'mini-btn', () => {
+      catManagerOpen = !catManagerOpen;
+      renderBoard();
+    }));
+  }
+}
+
+// 카테고리 추가·이름 바꾸기·순서·삭제
+function makeCatManager() {
+  const box = el('div', 'cat-manager');
+  const cats = state.board.cats;
+  box.append(el('p', 'field-label', '카테고리 이름을 고치거나, 순서를 바꾸거나, 지울 수 있어요.'));
+
+  cats.forEach((cat, index) => {
+    const line = el('div', 'row-edit');
+
+    const name = textInput(cat.name, '카테고리 이름', (value) => {
+      cat.name = value;
+      saveLater('board');
+      renderCatChips();
+    });
+    name.classList.add('row-value');
+    name.maxLength = 20;
+
+    const up = button('▲', 'mini-btn', () => {
+      if (moveItem(cats, index, -1)) { saveNow('board'); renderBoard(); }
+    });
+    up.disabled = index === 0;
+    up.setAttribute('aria-label', '위로 올리기');
+
+    const down = button('▼', 'mini-btn', () => {
+      if (moveItem(cats, index, 1)) { saveNow('board'); renderBoard(); }
+    });
+    down.disabled = index === cats.length - 1;
+    down.setAttribute('aria-label', '아래로 내리기');
+
+    const count = state.board.posts.filter((p) => p.catId === cat.id).length;
+    const confirmLabel = count ? `정말 삭제? (글 ${count}개는 "분류 없음"으로)` : '정말 삭제?';
+    const del = confirmButton('삭제', 'mini-btn danger', confirmLabel, () => {
+      cats.splice(cats.indexOf(cat), 1);
+      state.board.posts.forEach((p) => { if (p.catId === cat.id) p.catId = null; });
+      saveNow('board');
+      renderBoard();
+    });
+
+    line.append(name, up, down, del);
+    box.append(line);
+  });
+
+  box.append(button('+ 카테고리 추가', 'mini-btn add', () => {
+    cats.push({ id: uid(), name: '새 카테고리' });
+    saveNow('board');
+    renderBoard();
+    const inputs = $('board-cat-manager').querySelectorAll('.row-value');
+    inputs[inputs.length - 1]?.select();
+  }));
+
+  return box;
+}
+
+function filteredPosts() {
+  const posts = [...state.board.posts].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  if (boardFilter === 'all') return posts;
+  if (boardFilter === 'none') return posts.filter((p) => !catExists(p.catId));
+  return posts.filter((p) => p.catId === boardFilter);
+}
+
+// 글 목록
+function makePostList() {
+  const wrap = el('div');
+
+  if (canWrite()) {
+    const top = el('div', 'board-top');
+    top.append(button('+ 글쓰기', 'btn', () => {
+      boardView = { mode: 'write', id: null };
+      renderBoard();
+    }));
+    wrap.append(top);
+  }
+
+  const posts = filteredPosts();
+  if (posts.length === 0) {
+    wrap.append(el('p', 'empty', '아직 글이 없어요.'));
+    return wrap;
+  }
+
+  const list = el('ul', 'post-list');
+  posts.forEach((post, index) => {
+    const li = el('li');
+    li.append(
+      el('span', 'post-no', String(posts.length - index)),
+      el('span', 'tag', catName(post.catId)),
+      routeLink(`board/${post.id}`, 'post-title', post.title || '(제목 없음)'),
+    );
+    const n = commentCount(`post:${post.id}`);
+    if (n) li.append(el('span', 'comment-cnt', `[${n}]`));
+    li.append(el('span', 'post-date', formatShort(post.createdAt)));
+    list.append(li);
+  });
+  wrap.append(list);
+  return wrap;
+}
+
+// 글 하나 보기
+function makePostView(id) {
+  const post = state.board.posts.find((p) => p.id === id);
+  if (!post) {
+    boardView = { mode: 'list' };
+    return makePostList();
+  }
+
+  const article = el('article', 'post-view');
+  const head = el('div', 'post-head');
+  head.append(
+    el('span', 'tag', catName(post.catId)),
+    el('h3', 'post-view-title', post.title || '(제목 없음)'),
+    el('span', 'post-date', formatDateTime(post.createdAt)),
+  );
+
+  const actions = el('div', 'form-actions');
+  actions.append(
+    button('← 목록', 'mini-btn', () => backToList(() => {
+      boardView = { mode: 'list' };
+      renderBoard();
+    })),
+    shareButton(() => ({ title: post.title || '게시판 글', route: `board/${post.id}` })),
+  );
+
+  if (canWrite()) {
+    actions.append(
+      button('수정', 'mini-btn', () => {
+        boardView = { mode: 'write', id: post.id };
+        renderBoard();
+      }),
+      confirmButton('삭제', 'mini-btn danger', '정말 삭제?', () => {
+        state.board.posts = state.board.posts.filter((p) => p.id !== post.id);
+        saveNow('board').then((ok) => { if (ok) forgetComments(`post:${post.id}`); });
+        boardView = { mode: 'list' };
+        renderBoard();
+        renderNews();
+      }),
+    );
+  }
+
+  article.append(head, renderPostBody(post), actions, commentSection(`post:${post.id}`, { title: 'COMMENT' }));
+  return article;
+}
+
+// 글쓰기·글 고치기
+function makePostForm(id) {
+  const existing = id ? state.board.posts.find((p) => p.id === id) : null;
+  const form = el('form', 'post-form');
+
+  const cat = el('select', 'edit-input');
+  [{ id: '', name: '분류 없음' }, ...state.board.cats].forEach((c) => {
+    const option = el('option', '', c.name || '(이름 없음)');
+    option.value = c.id;
+    cat.append(option);
+  });
+  if (existing) cat.value = catExists(existing.catId) ? existing.catId : '';
+  else if (catExists(boardFilter)) cat.value = boardFilter;
+  else cat.value = state.board.cats[0]?.id ?? '';
+
+  const title = textInput(existing?.title || '', '제목', () => {});
+  title.required = true;
+  title.maxLength = 100;
+  const editor = bodyEditor(existing);
+
+  const actions = el('div', 'form-actions');
+  const submit = el('button', 'btn', existing ? '수정하기' : '올리기');
+  submit.type = 'submit';
+  actions.append(
+    button('취소', 'mini-btn', () => {
+      boardView = existing ? { mode: 'read', id: existing.id } : { mode: 'list' };
+      renderBoard();
+    }),
+    submit,
+  );
+
+  form.append(field('카테고리', cat), field('제목', title), editor.element, actions);
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const data = { catId: cat.value || null, title: title.value.trim(), body: editor.value(), format: editor.format() };
+    let postId;
+    if (existing) {
+      Object.assign(existing, data, { updatedAt: new Date().toISOString() });
+      postId = existing.id;
+    } else {
+      postId = uid();
+      state.board.posts.push({ id: postId, createdAt: new Date().toISOString(), ...data });
+    }
+    saveNow('board');
+    boardView = { mode: 'read', id: postId };
+    renderBoard();
+    renderNews();
+  });
+
+  setTimeout(() => title.focus(), 0);
+  return form;
+}
+
+
+/* ---------- 12. 홈: 최근 소식 (다이어리·게시판·사진첩에서 자동으로 모아요) ---------- */
+
+function renderNews() {
+  const items = [
+    ...state.diary.map((d) => ({
+      type: '다이어리', title: d.title, at: d.createdAt || d.date, route: `${ADDRESS.diary}/${d.id}`,
+    })),
+    ...state.board.posts.map((p) => ({
+      type: '게시판', title: p.title, at: p.createdAt, route: `${ADDRESS.board}/${p.id}`,
+    })),
+    ...state.photos.map((ph) => ({
+      type: '사진첩', title: ph.caption || '새 사진', at: ph.createdAt, route: `${ADDRESS.photos}/${photoKey(ph.id)}`,
+    })),
+  ]
+    .sort((a, b) => String(b.at).localeCompare(String(a.at)))
+    .slice(0, 5);
+
+  const list = $('news-list');
+  list.replaceChildren();
+  if (items.length === 0) {
+    list.append(el('li', 'empty', '아직 소식이 없어요.'));
+    return;
+  }
+  items.forEach((item) => {
+    const li = el('li');
+    li.append(
+      el('span', 'tag', item.type),
+      routeLink(item.route, 'news-link', item.title || '(제목 없음)'),
+      el('span', 'date', formatShort(item.at)),
+    );
+    list.append(li);
+  });
+}
+
+
+/* ---------- 13. 방명록 ----------
+   누구나 쓸 수 있고, 지우기는 주인장이 편집 모드에서만 할 수 있어요. */
+
+/* ---------- 13-1. 댓글 (방명록 · 사진 · 게시판 글) ----------
+   손님 누구나 이름을 적고 댓글을 달 수 있어요. 지우기는 주인장만.
+   주인장으로 로그인해서 달면 이름 칸 없이 "주인장" 표시가 붙어요.
+   (Supabase에 comments 표를 만들기 전에는 댓글 칸이 아예 안 보여요) */
+
+const COMMENT_NAME_KEY = 'rastabannest:commentName';
+const comments = new Map();  // 'post:글id' 같은 이름표 → [댓글, …]
+let commentsReady = false;
+
+async function reloadComments() {
+  try {
+    const list = await Store.listComments();
+    comments.clear();
+    list.forEach((c) => {
+      if (!comments.has(c.target)) comments.set(c.target, []);
+      comments.get(c.target).push(c);
+    });
+    commentsReady = true;
+  } catch {
+    commentsReady = false;
+  }
+  renderGuestbook();
+  renderBoard();
+  renderGallery();
+}
+
+function commentCount(target) {
+  return commentsReady ? comments.get(target)?.length || 0 : 0;
+}
+
+// 방명록·사진·글을 지울 때 거기 달린 댓글도 같이 지워요
+function forgetComments(target) {
+  if (!commentCount(target)) return;
+  comments.delete(target);
+  Store.removeCommentsFor(target);
+}
+
+// 댓글 목록 + 쓰는 칸
+//   folded: true 이면 "댓글 달기"를 눌러야 쓰는 칸이 열려요 (방명록처럼 글이 많은 곳)
+//   title:  위에 붙일 제목 (예: COMMENT)
+//   onChange: 댓글이 달리거나 지워진 뒤에 할 일 (숫자 고치기 같은 것)
+function commentSection(target, { folded = false, title = '', onChange = () => {} } = {}) {
+  const wrap = el('div', 'comments');
+  if (!commentsReady) return wrap;
+
+  const heading = title ? el('p', 'comment-title') : null;
+  const list = el('ul', 'comment-list');
+  const form = el('form', 'comment-form');
+  const mine = canWrite();
+
+  const nameInput = el('input', 'comment-input comment-name-input');
+  nameInput.type = 'text';
+  nameInput.placeholder = '이름';
+  nameInput.maxLength = 20;
+  nameInput.value = localGet(COMMENT_NAME_KEY) || '';
+  nameInput.setAttribute('aria-label', '댓글 쓴 사람 이름');
+  nameInput.hidden = mine;  // 주인장은 이름 대신 "주인장" 표시
+
+  const msgInput = el('input', 'comment-input comment-msg-input');
+  msgInput.type = 'text';
+  msgInput.placeholder = mine ? '주인장 댓글 달기' : '댓글을 남겨 주세요';
+  msgInput.maxLength = 300;
+  msgInput.setAttribute('aria-label', '댓글 내용');
+
+  const submit = el('button', 'mini-btn', '달기');
+  submit.type = 'submit';
+  const status = el('p', 'comment-status');
+  status.setAttribute('aria-live', 'polite');
+  form.append(nameInput, msgInput, submit, status);
+
+  const toggle = folded ? button('', 'comment-toggle', () => {
+    form.hidden = !form.hidden;
+    if (!form.hidden) (nameInput.hidden || nameInput.value ? msgInput : nameInput).focus();
+    drawCount();
+  }) : null;
+  if (folded) form.hidden = true;
+
+  function drawCount() {
+    const n = commentCount(target);
+    if (heading) heading.textContent = n ? `${title} (${n})` : title;
+    if (toggle) toggle.textContent = form.hidden ? '↳ 댓글 달기' : '닫기';
+  }
+
+  function drawList() {
+    const items = comments.get(target) || [];
+    list.replaceChildren(...items.map((c) => {
+      const li = el('li', c.byOwner ? 'comment is-owner' : 'comment');
+      const head = el('div', 'comment-head');
+      head.append(el('strong', 'comment-name', c.name));
+      if (c.byOwner) {
+        // 주인장 표시: 디데이처럼 보라·형광 파랑 반반 하트
+        const heart = ddayHeart('comment-heart');
+        heart.removeAttribute('aria-hidden');
+        heart.setAttribute('role', 'img');
+        heart.setAttribute('aria-label', '주인장');
+        heart.title = '주인장';
+        head.append(heart);
+      }
+      head.append(el('span', 'comment-date', formatDateTime(c.createdAt)));
+      if (canWrite()) {
+        head.append(confirmButton('삭제', 'gb-del', '정말 삭제?', async () => {
+          if (await Store.removeComment(c.id)) {
+            comments.set(target, (comments.get(target) || []).filter((x) => x.id !== c.id));
+            drawList();
+            onChange();
+          } else {
+            ownerMessage('댓글을 지우지 못했어요 ✕', { stay: true });
+          }
+        }));
+      }
+      li.append(head, el('p', 'comment-text', c.message));
+      return li;
+    }));
+    list.hidden = items.length === 0;
+    drawCount();
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const byOwner = canWrite();
+    const name = byOwner ? (state.ownerName || '주인장').trim().slice(0, 20) || '주인장' : nameInput.value.trim();
+    const message = msgInput.value.trim();
+    if (!name) { nameInput.focus(); return; }
+    if (!message) { msgInput.focus(); return; }
+
+    submit.disabled = true;
+    status.textContent = '다는 중…';
+    const added = await Store.addComment(target, name, message, byOwner);
+    submit.disabled = false;
+    if (!added) {
+      status.textContent = '댓글을 달지 못했어요. 잠시 뒤에 다시 해 주세요.';
+      return;
+    }
+    status.textContent = '';
+    if (!byOwner) localSet(COMMENT_NAME_KEY, name);
+    if (!comments.has(target)) comments.set(target, []);
+    comments.get(target).push(added);
+    msgInput.value = '';
+    drawList();
+    onChange();
+  });
+
+  drawList();
+  if (heading) wrap.append(heading);
+  wrap.append(list);
+  if (toggle) wrap.append(toggle);
+  wrap.append(form);
+  return wrap;
+}
+
+async function reloadGuestbook() {
+  try {
+    state.guestbook = await Store.listGuestbook();
+  } catch {
+    $('gb-status').textContent = '방명록을 불러오지 못했어요. 새로고침해 주세요.';
+  }
+  renderGuestbook();
+}
+
+function renderGuestbook() {
+  const entries = [...state.guestbook].reverse();  // 새 글이 위로
+  $('gb-list').replaceChildren(...entries.map((entry) => {
+    const article = el('article', 'gb-entry');
+    const head = el('div', 'gb-head');
+    const info = el('span', '', entry.createdAt ? formatDateTime(entry.createdAt) : entry.date || '');
+
+    if (canWrite()) {
+      info.append(confirmButton('삭제', 'gb-del', '정말 삭제?', async () => {
+        if (await Store.removeGuestbook(entry.id)) {
+          state.guestbook = state.guestbook.filter((e) => e.id !== entry.id);
+          forgetComments(`guestbook:${entry.id}`);
+          renderGuestbook();
+        } else {
+          ownerMessage('방명록 글을 지우지 못했어요 ✕', { stay: true });
+        }
+      }));
+    }
+
+    head.append(el('strong', '', entry.name), info);
+    article.append(head, el('p', 'gb-body', entry.message), commentSection(`guestbook:${entry.id}`, { folded: true }));
+    return article;
+  }));
+  if (entries.length === 0) $('gb-list').append(el('p', 'empty', '아직 방명록이 없어요. 첫 한 줄을 남겨 주세요 ^_^'));
+}
+
+$('gb-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const name = form.elements.writer.value.trim();
+  const message = form.elements.message.value.trim();
+  if (!name || !message) return;
+
+  const submit = form.querySelector('[type="submit"]');
+  submit.disabled = true;
+  $('gb-status').textContent = '남기는 중…';
+  const ok = await Store.addGuestbook(name, message);
+  submit.disabled = false;
+
+  if (!ok) {
+    $('gb-status').textContent = '방명록을 남기지 못했어요. 잠시 뒤에 다시 해 주세요.';
+    return;
+  }
+  $('gb-status').textContent = '남겼어요. 고마워요 ^_^';
+  form.reset();
+  reloadGuestbook();
+});
+
+
+/* ---------- 14. 방문자 수 (TODAY / TOTAL) ----------
+   한 브라우저에서 하루에 한 번만 세요. 숫자는 인터넷 저장소에 쌓여요. */
+
+async function countVisit() {
+  const today = todayISO();
+  const isNew = localStorage.getItem('rastabannest:lastVisit') !== today;
+  try {
+    const visits = await Store.countVisit(isNew);
+    if (isNew) localStorage.setItem('rastabannest:lastVisit', today);
+    $('today-count').textContent = visits.today;
+    $('total-count').textContent = visits.total;
+  } catch {
+    // 숫자를 못 불러와도 홈페이지는 그대로 보여요
+  }
+}
+
+
+/* ---------- 15. 미니 BGM (유튜브 플레이리스트) ----------
+   편집 모드에서 유튜브 링크를 붙여 넣으면 플레이리스트에 곡이 들어가요.
+   곡 제목·가수는 유튜브에서 자동으로 가져오고, 편집 모드에서 고칠 수 있어요.
+   유튜브 규칙상 플레이어를 숨기면 안 돼서, 위쪽 작은 화면에 영상이 같이 보여요.
+   플레이리스트는 끝까지 가면 처음부터 다시 돌아요. */
+
+let bgmNoteTimer = null;
+let ytApi = null;          // 유튜브 플레이어 도구 불러오기
+let ytPlayer = null;       // 유튜브 플레이어
+let ytReady = false;
+let ytFirstVideo = null;   // 플레이어를 만들 때 넣은 영상
+let bgmCurrent = null;     // 지금 곡 (플레이리스트 안의 id)
+let bgmPlaying = false;
+let bgmWantPlay = false;   // 준비되는 대로 틀어 달라고 눌렀는지
+let bgmShuffle = false;
+let bgmRepeatOne = false;
+let bgmMuted = false;
+let bgmErrors = 0;         // 연달아 못 튼 곡 수 (전부 막혀 있으면 멈추려고)
+let bgmRetried = null;     // 한 번 더 시도해 본 곡
+
+function formatTime(seconds) {
+  if (!Number.isFinite(seconds)) return '00:00';
+  const s = Math.floor(seconds);
+  return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
+}
+
+function showBgmNote(message, ms = 3500) {
+  clearTimeout(bgmNoteTimer);
+  $('bgm-note').textContent = message;
+  bgmNoteTimer = setTimeout(() => { $('bgm-note').textContent = ''; }, ms);
+}
+
+// 여러 모양의 유튜브 주소에서 영상 번호(11자리)만 뽑아요
+function youtubeId(text) {
+  const raw = String(text || '').trim();
+  if (/^[\w-]{11}$/.test(raw)) return raw;
+  let url;
+  try {
+    url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.replace(/^(www|m|music)\./, '');
+  let id = null;
+  if (host === 'youtu.be') {
+    id = url.pathname.split('/')[1];
+  } else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    id = url.searchParams.get('v');
+    const m = !id && url.pathname.match(/^\/(shorts|embed|live|v)\/([\w-]{11})/);
+    if (m) id = m[2];
+  }
+  return id && /^[\w-]{11}$/.test(id) ? id : null;
+}
+
+// 유튜브에서 곡 제목과 채널 이름을 가져와요
+async function youtubeInfo(id) {
+  try {
+    const page = `https://www.youtube.com/watch?v=${id}`;
+    const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(page)}`);
+    if (!res.ok) return { status: res.status };
+    const data = await res.json();
+    return {
+      status: 200,
+      title: String(data.title || '').slice(0, 100),
+      artist: String(data.author_name || '').replace(/\s*-\s*Topic$/i, '').slice(0, 60),
+    };
+  } catch {
+    return { status: 0 };  // 인터넷 문제: 제목 없이라도 넣어요
+  }
+}
+
+function loadYouTubeApi() {
+  if (ytApi) return ytApi;
+  ytApi = new Promise((resolve, reject) => {
+    if (window.YT?.Player) {
+      resolve();
+      return;
+    }
+    const before = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      before?.();
+      resolve();
+    };
+    const script = document.createElement('script');
+    script.src = 'https://www.youtube.com/iframe_api';
+    script.onerror = () => {
+      ytApi = null;
+      reject(new Error('youtube'));
+    };
+    document.head.append(script);
+  });
+  return ytApi;
+}
+
+function currentTrack() {
+  const tracks = state.bgm.tracks;
+  return tracks.find((t) => t.id === bgmCurrent) || tracks[0] || null;
+}
+
+async function setupPlayer() {
+  const track = currentTrack();
+  if (!track || ytPlayer) return;
+  bgmCurrent = track.id;
+  try {
+    await loadYouTubeApi();
+  } catch {
+    showBgmNote('유튜브에 연결하지 못했어요. 잠시 뒤에 새로고침해 주세요.');
+    return;
+  }
+  if (ytPlayer || !$('bgm-player')) return;
+
+  ytFirstVideo = track.videoId;
+  ytPlayer = new YT.Player('bgm-player', {
+    videoId: track.videoId,
+    playerVars: { playsinline: 1, rel: 0, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, origin: location.origin },
+    events: {
+      onReady: () => {
+        ytReady = true;
+        const frame = ytPlayer.getIframe();
+        frame.title = '배경음악 유튜브 플레이어';
+        frame.tabIndex = -1;  // 숨겨 둔 플레이어라 키보드로는 건너뛰어요
+        ytPlayer.setVolume(70);
+        if (bgmMuted) ytPlayer.mute();
+        const now = currentTrack();
+        if (!now) return;
+        if (bgmWantPlay) ytPlayer.loadVideoById(now.videoId);
+        else if (now.videoId !== ytFirstVideo) ytPlayer.cueVideoById(now.videoId);
+      },
+      onStateChange: onBgmState,
+      onError: onBgmError,
+    },
+  });
+  renderBgmNow();
+}
+
+function destroyPlayer() {
+  ytPlayer?.destroy();
+  ytPlayer = null;
+  ytReady = false;
+  bgmPlaying = false;
+  bgmWantPlay = false;
+  if (!$('bgm-player')) {
+    const holder = el('div');
+    holder.id = 'bgm-player';
+    $('bgm-hidden-player').append(holder);
+  }
+  revealPlayer(false);
+  updatePlayButton();
+  updateBgmProgress();
+}
+
+// 휴대폰에서 재생이 막혔을 때만 숨겨 둔 플레이어를 잠깐 보여 줘요 (직접 누르면 재생돼요)
+function revealPlayer(on) {
+  $('bgm-hidden-player').classList.toggle('is-revealed', on);
+  $('bgm-hidden-player').setAttribute('aria-hidden', String(!on));
+  ytPlayer?.getIframe?.()?.setAttribute('tabindex', on ? '0' : '-1');
+}
+
+function onBgmState(event) {
+  const S = YT.PlayerState;
+  if (event.data === S.PLAYING) {
+    bgmPlaying = true;
+    bgmWantPlay = false;
+    bgmErrors = 0;
+    bgmRetried = null;
+    revealPlayer(false);
+    $('bgm-note').textContent = '';
+  } else if (event.data === S.PAUSED || event.data === S.CUED) {
+    bgmPlaying = false;
+  } else if (event.data === S.ENDED) {
+    bgmPlaying = false;
+    nextTrack(true);
+  }
+  updatePlayButton();
+  markBgmCurrent();
+}
+
+function onBgmError(event) {
+  bgmPlaying = false;
+  updatePlayButton();
+
+  // 가끔 처음 한 번만 실패하는 경우가 있어서, 같은 곡을 한 번 더 시도해 봐요
+  const track = currentTrack();
+  if (track && bgmRetried !== track.videoId) {
+    bgmRetried = track.videoId;
+    setTimeout(() => ytPlayer?.loadVideoById(track.videoId), 800);
+    return;
+  }
+
+  bgmErrors += 1;
+  const why = [101, 150].includes(event.data) ? '유튜브에서 퍼가기를 막아 둔 곡이라' : '재생할 수 없는 곡이라';
+  if (bgmErrors >= state.bgm.tracks.length) {
+    bgmErrors = 0;
+    showBgmNote(`${why} 멈췄어요`, 6000);
+    return;
+  }
+  showBgmNote(`${why} 다음 곡으로 넘어갈게요`, 5000);
+  nextTrack(false);
+}
+
+function playTrack(id, autoplay = true) {
+  const track = state.bgm.tracks.find((t) => t.id === id);
+  if (!track) return;
+  bgmCurrent = id;
+  renderBgmNow();
+  markBgmCurrent();
+  if (!ytPlayer || !ytReady) {
+    bgmWantPlay = autoplay;
+    setupPlayer();
+    return;
+  }
+  if (autoplay) ytPlayer.loadVideoById(track.videoId);
+  else ytPlayer.cueVideoById(track.videoId);
+}
+
+// auto: 곡이 끝나서 저절로 넘어가는 경우 (한 곡 반복이면 같은 곡을 다시)
+function nextTrack(auto = false) {
+  const tracks = state.bgm.tracks;
+  if (!tracks.length) return;
+  if (auto && bgmRepeatOne && ytReady) {
+    ytPlayer.seekTo(0, true);
+    ytPlayer.playVideo();
+    return;
+  }
+  const i = Math.max(0, tracks.findIndex((t) => t.id === bgmCurrent));
+  let n = (i + 1) % tracks.length;
+  if (bgmShuffle && tracks.length > 1) {
+    do { n = Math.floor(Math.random() * tracks.length); } while (n === i);
+  }
+  playTrack(tracks[n].id, true);
+}
+
+function prevTrack() {
+  const tracks = state.bgm.tracks;
+  if (!tracks.length) return;
+  if (ytReady && ytPlayer.getCurrentTime() > 3) {
+    ytPlayer.seekTo(0, true);  // 3초 넘게 들었으면 이 곡 처음으로
+    return;
+  }
+  const i = Math.max(0, tracks.findIndex((t) => t.id === bgmCurrent));
+  playTrack(tracks[(i - 1 + tracks.length) % tracks.length].id, true);
+}
+
+function updatePlayButton() {
+  const b = $('bgm-play');
+  b.textContent = bgmPlaying ? '❚❚' : '▶';
+  b.setAttribute('aria-label', bgmPlaying ? '멈춤' : '재생');
+}
+
+// 재생 막대와 시간
+function updateBgmProgress() {
+  const cur = ytReady ? ytPlayer.getCurrentTime() || 0 : 0;
+  const dur = ytReady ? ytPlayer.getDuration() || 0 : 0;
+  const ratio = dur ? Math.min(1, cur / dur) : 0;
+  $('bgm-bar').style.width = `${ratio * 100}%`;
+  $('bgm-progress').setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+  $('bgm-cur').textContent = formatTime(cur);
+  $('bgm-dur').textContent = formatTime(dur);
+}
+
+setInterval(() => { if (ytReady) updateBgmProgress(); }, 500);
+
+// 지금 곡 제목·가수
+function renderBgmNow() {
+  const track = currentTrack();
+  $('bgm-song').textContent = track ? (track.title || '제목 없는 곡') : '배경음악 없음';
+  $('bgm-artist').textContent = track ? (track.artist || '-') : '-';
+
+  // 작은 표지: 유튜브 영상의 미리보기 그림을 가운데만 잘라서 써요
+  const cover = $('bgm-cover');
+  const videoId = track?.videoId || '';
+  if (cover.dataset.video === videoId) return;
+  cover.dataset.video = videoId;
+  if (!videoId) {
+    cover.replaceChildren(el('span', 'bgm-cover-empty', '♪'));
+    return;
+  }
+  const img = el('img');
+  img.src = `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`;
+  img.alt = '';
+  img.referrerPolicy = 'no-referrer';
+  img.onerror = () => cover.replaceChildren(el('span', 'bgm-cover-empty', '♪'));
+  cover.replaceChildren(img);
+}
+
+// 플레이리스트에서 지금 곡 표시 (편집 중인 칸을 다시 그리지 않으려고 표시만 바꿔요)
+function markBgmCurrent() {
+  const id = currentTrack()?.id;
+  document.querySelectorAll('#bgm-list > li[data-id]').forEach((li) => {
+    li.classList.toggle('is-current', li.dataset.id === id);
+    li.classList.toggle('is-playing', li.dataset.id === id && bgmPlaying);
+  });
+}
+
+function removeTrack(id) {
+  const tracks = state.bgm.tracks;
+  const i = tracks.findIndex((t) => t.id === id);
+  if (i < 0) return;
+  const wasCurrent = currentTrack()?.id === id;
+  tracks.splice(i, 1);
+  saveNow('bgm');
+  if (!tracks.length) {
+    bgmCurrent = null;
+    destroyPlayer();
+  } else if (wasCurrent) {
+    playTrack(tracks[Math.min(i, tracks.length - 1)].id, bgmPlaying);
+  }
+  renderBgm();
+}
+
+function renderBgmList() {
+  const list = $('bgm-list');
+  const tracks = state.bgm.tracks;
+  $('bgm-count').textContent = tracks.length ? `(${tracks.length})` : '';
+
+  list.replaceChildren(...tracks.map((track, index) => {
+    const li = el('li', 'bgm-track');
+    li.dataset.id = track.id;
+    const num = el('span', 'bgm-num', pad(index + 1));
+
+    if (editing) {
+      const title = textInput(track.title, '곡 제목', (value) => {
+        track.title = value;
+        saveLater('bgm');
+        renderBgmNow();
+      });
+      title.maxLength = 100;
+      const artist = textInput(track.artist, '가수', (value) => {
+        track.artist = value;
+        saveLater('bgm');
+        renderBgmNow();
+      });
+      artist.maxLength = 60;
+
+      const up = button('▲', 'mini-btn', () => {
+        if (moveItem(tracks, index, -1)) { saveNow('bgm'); renderBgmList(); }
+      });
+      const down = button('▼', 'mini-btn', () => {
+        if (moveItem(tracks, index, 1)) { saveNow('bgm'); renderBgmList(); }
+      });
+      up.disabled = index === 0;
+      down.disabled = index === tracks.length - 1;
+      up.setAttribute('aria-label', '위로');
+      down.setAttribute('aria-label', '아래로');
+      const play = button('▶', 'mini-btn', () => playTrack(track.id, true));
+      play.setAttribute('aria-label', '이 곡 틀기');
+
+      const tools = el('div', 'bgm-track-tools');
+      tools.append(play, up, down, confirmButton('삭제', 'mini-btn danger', '정말?', () => removeTrack(track.id)));
+      li.append(num, title, artist, tools);
+    } else {
+      const pick = button('', 'bgm-track-btn', () => playTrack(track.id, true));
+      pick.title = track.artist ? `${track.title} - ${track.artist}` : track.title;
+      pick.append(num, el('span', 'bgm-track-title', track.title || '제목 없는 곡'));
+      li.append(pick);
+    }
+    return li;
+  }));
+
+  if (!tracks.length) {
+    list.append(el('li', 'bgm-empty', editing ? '아래 칸에 유튜브 링크를 붙여 넣어 첫 곡을 추가해요' : '아직 곡이 없어요'));
+  }
+  markBgmCurrent();
+}
+
+function renderBgm() {
+  renderBgmNow();
+  renderBgmList();
+}
+
+$('bgm-play').addEventListener('click', () => {
+  if (!state.bgm.tracks.length) {
+    showBgmNote(editing ? '아래 칸에 유튜브 링크를 붙여 넣어 곡을 추가해요' : '아직 곡이 없어요');
+    return;
+  }
+  if (!ytReady) {
+    bgmWantPlay = true;
+    setupPlayer();
+    showBgmNote('불러오는 중…', 2000);
+    return;
+  }
+  if (bgmPlaying) {
+    ytPlayer.pauseVideo();
+    return;
+  }
+  ytPlayer.playVideo();
+  // 휴대폰(특히 아이폰)에서 막히는 경우가 있어서, 그때만 플레이어를 꺼내 직접 누르게 해요
+  setTimeout(() => {
+    if (!bgmPlaying && ytReady && ytPlayer.getPlayerState() !== YT.PlayerState.BUFFERING) {
+      revealPlayer(true);
+      showBgmNote('재생이 막혔어요. 위에 나타난 작은 화면을 한 번 눌러 주세요', 8000);
+    }
+  }, 2500);
+});
+
+$('bgm-next').addEventListener('click', () => nextTrack(false));
+$('bgm-prev').addEventListener('click', prevTrack);
+
+$('bgm-shuffle').addEventListener('click', (event) => {
+  bgmShuffle = !bgmShuffle;
+  event.currentTarget.setAttribute('aria-pressed', String(bgmShuffle));
+  showBgmNote(bgmShuffle ? '섞어 듣기 켰어요' : '순서대로 들어요', 1800);
+});
+
+$('bgm-repeat').addEventListener('click', (event) => {
+  bgmRepeatOne = !bgmRepeatOne;
+  event.currentTarget.setAttribute('aria-pressed', String(bgmRepeatOne));
+  showBgmNote(bgmRepeatOne ? '한 곡만 반복해요' : '플레이리스트 전체를 반복해요', 1800);
+});
+
+$('bgm-mute').addEventListener('click', (event) => {
+  bgmMuted = !bgmMuted;
+  if (ytReady) {
+    if (bgmMuted) ytPlayer.mute();
+    else ytPlayer.unMute();
+  }
+  event.currentTarget.setAttribute('aria-pressed', String(bgmMuted));
+  event.currentTarget.textContent = bgmMuted ? '✕' : '♪';
+  event.currentTarget.setAttribute('aria-label', bgmMuted ? '소리 켜기' : '소리 끄기');
+});
+
+// 재생 막대를 눌러서 원하는 곳으로
+$('bgm-progress').addEventListener('click', (event) => {
+  if (!ytReady) return;
+  const rect = event.currentTarget.getBoundingClientRect();
+  const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+  ytPlayer.seekTo(ratio * (ytPlayer.getDuration() || 0), true);
+  updateBgmProgress();
+});
+
+$('bgm-progress').addEventListener('keydown', (event) => {
+  if (!ytReady || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  event.preventDefault();
+  const step = event.key === 'ArrowLeft' ? -5 : 5;
+  ytPlayer.seekTo(Math.max(0, ytPlayer.getCurrentTime() + step), true);
+  updateBgmProgress();
+});
+
+// 유튜브 링크로 곡 추가 (편집 모드)
+$('bgm-add').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const input = $('bgm-link');
+  const submit = event.currentTarget.querySelector('button');
+  const videoId = youtubeId(input.value);
+  if (!videoId) {
+    showBgmNote('유튜브 영상 링크가 맞는지 확인해 주세요', 4000);
+    return;
+  }
+  submit.disabled = true;
+  showBgmNote('곡 정보를 가져오는 중…', 8000);
+  const info = await youtubeInfo(videoId);
+  submit.disabled = false;
+
+  if (info.status === 401 || info.status === 403) {
+    showBgmNote('이 영상은 유튜브에서 퍼가기를 막아 뒀거나 비공개라서 여기서 틀 수 없어요. 같은 곡의 다른 영상을 찾아 보세요.', 7000);
+    return;
+  }
+  if (info.status === 400 || info.status === 404) {
+    showBgmNote('영상을 찾지 못했어요. 지워졌거나 비공개인 영상일 수 있어요.', 6000);
+    return;
+  }
+
+  const track = { id: uid(), videoId, title: info.title || '제목 없는 곡', artist: info.artist || '' };
+  state.bgm.tracks.push(track);
+  input.value = '';
+  const ok = await saveNow('bgm');
+  showBgmNote(ok ? `"${track.title}" 추가했어요` : '저장하지 못했어요. 인터넷 연결을 확인해 주세요.', 4000);
+  if (state.bgm.tracks.length === 1) bgmCurrent = track.id;
+  renderBgm();
+  if (!ytPlayer) setupPlayer();
+});
+
+
+/* ---------- 16. 디데이 ----------
+   커플 날짜 세는 방식이에요: 사귄 날이 1일, 100일은 사귄 날 + 99일.
+   50일 단위 기념일과 주년을 모두 계산해서 보여 줘요 (달력에도 같이 표시돼요). */
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+let ddayShownDay = null;
+
+function dayNumber(iso) {  // 'YYYY-MM-DD' → 날짜만 있는 숫자
+  const [y, m, d] = iso.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+function todayNumber() {
+  const now = new Date();
+  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+function formatDayNumber(ms) {
+  const d = new Date(ms);
+  return `${d.getUTCFullYear()}.${pad(d.getUTCMonth() + 1)}.${pad(d.getUTCDate())}`;
+}
+
+// from ~ to 사이의 기념일: 50일 단위(50일, 100일, 150일…)와 주년(1주년, 2주년…)
+// 디데이 창과 달력이 같이 써요
+function ddayAnniversaries(start, from, to) {
+  const list = [];
+  const firstN = Math.max(50, Math.ceil(((from - start) / DAY_MS + 1) / 50) * 50);
+  for (let n = firstN; ; n += 50) {
+    const at = start + (n - 1) * DAY_MS;  // 사귄 날이 1일이니까 N일은 사귄 날 + (N-1)일
+    if (at > to) break;
+    list.push({ label: `${n.toLocaleString()}일`, at, kind: 'days' });
+  }
+  const s = new Date(start);
+  for (let k = 1; k < 200; k += 1) {
+    const at = Date.UTC(s.getUTCFullYear() + k, s.getUTCMonth(), s.getUTCDate());
+    if (at > to) break;
+    if (at >= from) list.push({ label: `${k}주년`, at, kind: 'year' });
+  }
+  return list.sort((a, b) => a.at - b.at || (a.kind === 'year' ? -1 : 1));
+}
+
+// 디데이 창에 넣을 기념일 전체: 지난 것부터 적어도 10주년까지 (오늘보다 2년 앞까지는 늘 있어요)
+function ddayMilestones(start, today) {
+  const tenYears = Date.UTC(new Date(start).getUTCFullYear() + 10, new Date(start).getUTCMonth(), new Date(start).getUTCDate());
+  return ddayAnniversaries(start, start, Math.max(tenYears, today + 730 * DAY_MS));
+}
+
+// 반반 하트: 왼쪽 반은 보라(캐릭터 1), 오른쪽 반은 형광 파랑(캐릭터 2) (고정된 그림이라 안전해요)
+// 오른쪽 색으로 하트 전체를 그린 다음, 왼쪽 반을 번개처럼 지그재그로 잘라 위에 덮어요
+const DDAY_HEART_SVG = '<svg viewBox="0 0 28 24">'
+  + '<path class="h-right" d="M14 23C14 23 1 15 1 7.5C1 3.5 4 1 7.5 1C10.5 1 12.8 2.8 14 5C15.2 2.8 17.5 1 20.5 1C24 1 27 3.5 27 7.5C27 15 14 23 14 23Z"/>'
+  + '<path class="h-left" d="M14 5C12.8 2.8 10.5 1 7.5 1C4 1 1 3.5 1 7.5C1 15 14 23 14 23L12.5 16L16 11.5L12 8Z"/></svg>';
+
+// 디데이 · 주인장 댓글에 같이 써요
+function ddayHeart(className = 'dday-heart') {
+  const heart = el('span', className);
+  heart.setAttribute('aria-hidden', 'true');
+  heart.innerHTML = DDAY_HEART_SVG;
+  return heart;
+}
+
+// 보기 화면: [왼쪽 이름] 하트 [오른쪽 이름]
+function ddayNames(left, right) {
+  const row = el('p', 'dday-names');
+  row.append(el('span', 'dday-name is-left', left), ddayHeart(), el('span', 'dday-name is-right', right));
+  return row;
+}
+
+function fillDdayView(view) {
+  const { left, right, date } = state.dday;
+  // 편집 중에는 위쪽 입력 칸이 이름 자리를 대신해요
+  view.replaceChildren();
+  if (!editing) view.append(ddayNames(left, right));
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) {
+    view.append(el('p', 'dday-empty', editing ? '위에서 사귄 날을 골라 주세요' : 'coming soon ♥'));
+    return;
+  }
+
+  const start = dayNumber(date);
+  const today = todayNumber();
+  const days = Math.floor((today - start) / DAY_MS) + 1;  // 오늘이 며칠째
+
+  if (days < 1) {
+    view.append(el('p', 'dday-num', `D-${1 - days}`), el('p', 'dday-since', `${formatDayNumber(start)} 시작`));
+    return;
+  }
+
+  const num = el('p', 'dday-num');
+  num.append(el('span', 'dday-n', days.toLocaleString()), el('span', 'dday-unit', '일째'));
+  view.append(num, el('p', 'dday-since', `since ${formatDayNumber(start)}`));
+
+  // 기념일 전체 목록: 창 안에서 위아래로 넘겨 볼 수 있고, 다음에 올 기념일이 맨 위에 보여요
+  const list = el('ul', 'dday-list');
+  list.tabIndex = 0;
+  list.setAttribute('aria-label', '기념일 목록 (50일·주년)');
+  let next = null;
+  ddayMilestones(start, today).forEach((m) => {
+    const left = Math.round((m.at - today) / DAY_MS);
+    const li = el('li', left === 0 ? 'is-today' : left < 0 ? 'is-past' : '');
+    if (m.kind === 'year') li.classList.add('is-year');
+    if (!next && left >= 0) {
+      next = li;
+      li.classList.add('is-next');
+    }
+    li.append(
+      el('span', 'dday-m-label', m.label),
+      el('span', 'dday-m-date', formatDayNumber(m.at)),
+      el('span', 'dday-m-left', left === 0 ? '오늘 ♥' : left < 0 ? '✓' : `D-${left}`),
+    );
+    list.append(li);
+  });
+  view.append(list);
+  // 화면에 붙은 다음에 다음 기념일로 목록을 넘겨 둬요
+  requestAnimationFrame(() => {
+    if (next && list.isConnected) list.scrollTop = next.offsetTop - list.offsetTop - list.clientTop;
+  });
+}
+
+function renderDday() {
+  const box = $('dday');
+  box.replaceChildren();
+  ddayShownDay = todayNumber();
+  const view = el('div', 'dday-view');
+
+  if (editing) {
+    // 하트 양옆에 이름을 바로 써넣어요. 글자색은 자기 쪽 하트 반쪽 색
+    const nameInput = (side, label) => {
+      const input = textInput(state.dday[side], '이름', (value) => {
+        state.dday[side] = value;
+        saveLater('dday');
+      });
+      input.classList.add('dday-name-input', side === 'left' ? 'is-left' : 'is-right');
+      input.maxLength = 12;
+      input.setAttribute('aria-label', label);
+      return input;
+    };
+    const names = el('div', 'dday-names is-editing');
+    names.append(nameInput('left', '하트 왼쪽 이름 (보라)'), ddayHeart(), nameInput('right', '하트 오른쪽 이름 (형광 파랑)'));
+
+    const date = el('input', 'edit-input');
+    date.type = 'date';
+    date.value = state.dday.date || '';
+    date.addEventListener('change', () => {
+      state.dday.date = date.value;
+      saveNow('dday');
+      fillDdayView(view);
+      renderCalendar();  // 달력의 ♥ 기념일도 새 날짜로
+    });
+    const fields = el('div', 'dday-fields');
+    fields.append(names, field('사귄 날 (이날이 1일)', date));
+    box.append(fields);
+  }
+
+  fillDdayView(view);
+  box.append(view);
+}
+
+// 자정이 지나면 날짜를 새로 세요 (달력의 '오늘' 표시도)
+setInterval(() => {
+  if (ddayShownDay !== null && todayNumber() !== ddayShownDay && !editing) {
+    renderDday();
+    renderCalendar();
+  }
+}, 60 * 1000);
+
+
+/* ---------- 16-1. 달력 (…/#calendar) ----------
+   주인장이 넣은 일정과 디데이 기념일(♥)을 한 달씩 보여 줘요.
+   날짜를 누르면 아래에 그날 일정이 나오고, 주인장은 거기서 일정을 넣고 고치고 지울 수 있어요. */
+
+// 앞의 영어 이름은 저장되는 값이라 그대로 두고, 보이는 이름과 색만 새 디자인에 맞췄어요 (색은 style.css의 .c-이름)
+const CAL_COLORS = [['purple', '보라'], ['sky', '형광 파랑'], ['pink', '분홍'], ['green', '초록'], ['orange', '주황']];
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+let calYear = null;
+let calMonth = null;     // 0~11
+let calSelected = null;  // 고른 날 'YYYY-MM-DD'
+let calEditId = null;    // null · 'new' · 고치는 일정 id
+
+const isoOf = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
+const isoOfDayNumber = (ms) => {
+  const d = new Date(ms);
+  return isoOf(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+};
+
+// 저장된 일정을 한 번 다듬어요 (이상한 값이 섞여 있어도 달력이 깨지지 않게)
+function normalizeCalendar() {
+  state.calendar = state.calendar
+    .filter((e) => e && typeof e === 'object' && ISO_DAY.test(e.date))
+    .map((e) => ({
+      id: typeof e.id === 'string' && e.id ? e.id : uid(),
+      date: e.date,
+      end: ISO_DAY.test(e.end || '') && e.end > e.date ? e.end : '',
+      time: /^\d{2}:\d{2}$/.test(e.time || '') ? e.time : '',
+      title: typeof e.title === 'string' ? e.title : '',
+      memo: typeof e.memo === 'string' ? e.memo : '',
+      color: CAL_COLORS.some(([c]) => c === e.color) ? e.color : 'purple',
+      yearly: e.yearly === true,
+    }));
+}
+
+// 그날 일정 (여러 날 일정 · 매년 반복 포함), 시간 순
+function eventsOn(iso) {
+  return state.calendar.filter((e) => {
+    if (iso < e.date) return false;
+    if (!e.yearly) return iso <= (e.end || e.date);
+    const md = iso.slice(5);
+    const from = e.date.slice(5);
+    const to = (e.end || e.date).slice(5);
+    return from <= to ? md >= from && md <= to : md >= from || md <= to;
+  }).sort((a, b) => (a.time || '').localeCompare(b.time || '') || a.title.localeCompare(b.title));
+}
+
+// 디데이 기념일: 날짜 → ['300일', '1주년'…]
+function anniversariesIn(fromIso, toIso) {
+  const map = new Map();
+  const date = state.dday.date;
+  if (!ISO_DAY.test(date || '')) return map;
+  const start = dayNumber(date);
+  const add = (iso, label) => {
+    if (!map.has(iso)) map.set(iso, []);
+    map.get(iso).push(label);
+  };
+  const from = dayNumber(fromIso);
+  const to = dayNumber(toIso);
+  if (start >= from && start <= to) add(date, '1일 (시작한 날)');
+  ddayAnniversaries(start, from, to).forEach((m) => add(isoOfDayNumber(m.at), m.label));
+  return map;
+}
+
+function calGoTo(iso) {
+  const [y, m] = iso.split('-').map(Number);
+  calYear = y;
+  calMonth = m - 1;
+}
+
+function calMove(step) {
+  const d = new Date(calYear, calMonth + step, 1);
+  calYear = d.getFullYear();
+  calMonth = d.getMonth();
+  renderCalendar();
+}
+
+function renderCalendar() {
+  const today = todayISO();
+  if (calYear === null) calGoTo(today);
+  if (!calSelected) calSelected = today;
+  if (calEditId && calEditId !== 'new' && !state.calendar.some((e) => e.id === calEditId)) calEditId = null;
+  $('cal-month').textContent = `${calYear}년 ${calMonth + 1}월`;
+
+  // 1일이 있는 주의 일요일부터, 마지막 날이 있는 주의 토요일까지
+  const offset = new Date(calYear, calMonth, 1).getDay();
+  const daysIn = new Date(calYear, calMonth + 1, 0).getDate();
+  const total = Math.ceil((offset + daysIn) / 7) * 7;
+  const cells = Array.from({ length: total }, (_, i) => new Date(calYear, calMonth, 1 - offset + i));
+  const isos = cells.map((d) => isoOf(d.getFullYear(), d.getMonth(), d.getDate()));
+  const annis = anniversariesIn(isos[0], isos[isos.length - 1]);
+
+  const head = WEEKDAYS.map((w, i) => el('span', `cal-wd${i === 0 ? ' is-sun' : i === 6 ? ' is-sat' : ''}`, w));
+  const days = cells.map((d, i) => {
+    const iso = isos[i];
+    const items = [
+      ...(annis.get(iso) || []).map((label) => ({ text: `♥ ${label}`, cls: 'is-anni' })),
+      ...eventsOn(iso).map((e) => ({ text: e.title || '(제목 없음)', cls: `c-${e.color}` })),
+    ];
+    const cell = button('', 'cal-cell', () => {
+      calSelected = iso;
+      calEditId = null;
+      if (d.getMonth() !== calMonth) calGoTo(iso);  // 옆 달 날짜를 누르면 그 달로 넘어가요
+      renderCalendar();
+    });
+    if (d.getMonth() !== calMonth) cell.classList.add('is-other');
+    if (d.getDay() === 0) cell.classList.add('is-sun');
+    if (d.getDay() === 6) cell.classList.add('is-sat');
+    if (iso === today) cell.classList.add('is-today');
+    if (iso === calSelected) cell.classList.add('is-selected');
+    cell.setAttribute('aria-pressed', String(iso === calSelected));
+    cell.setAttribute('aria-label', `${d.getMonth() + 1}월 ${d.getDate()}일${iso === today ? ' 오늘' : ''}${items.length ? `, ${items.map((it) => it.text).join(', ')}` : ''}`);
+
+    const chips = el('span', 'cal-chips');
+    items.slice(0, 3).forEach((it) => chips.append(el('span', `cal-chip ${it.cls}`, it.text)));
+    if (items.length > 3) chips.append(el('span', 'cal-more', `+${items.length - 3}`));
+    cell.append(el('span', 'cal-num', String(d.getDate())), chips);
+    return cell;
+  });
+
+  $('cal-grid').replaceChildren(...head, ...days);
+  renderCalDay();
+}
+
+// 고른 날의 일정 (아래 칸)
+function renderCalDay() {
+  const box = $('cal-day');
+  const iso = calSelected;
+  const [y, m, d] = iso.split('-').map(Number);
+
+  const head = el('div', 'cal-day-head');
+  head.append(el('h3', 'cal-day-title', `${y}년 ${m}월 ${d}일 ${WEEKDAYS[new Date(y, m - 1, d).getDay()]}요일`));
+  if (iso === todayISO()) head.append(el('span', 'cal-day-badge', 'TODAY'));
+  if (canWrite() && calEditId !== 'new') {
+    head.append(button('+ 일정 넣기', 'mini-btn cal-add', () => { calEditId = 'new'; renderCalDay(); }));
+  }
+
+  const list = el('ul', 'cal-events');
+  const { left, right } = state.dday;
+  (anniversariesIn(iso, iso).get(iso) || []).forEach((label) => {
+    const li = el('li', 'cal-event is-anni');
+    const top = el('div', 'cal-event-top');
+    top.append(el('strong', 'cal-event-title', `♥ ${label}`));
+    if (left || right) top.append(el('span', 'cal-event-sub', `${left} ♥ ${right}`.trim()));
+    li.append(top);
+    list.append(li);
+  });
+
+  eventsOn(iso).forEach((e) => {
+    if (e.id === calEditId) {
+      const li = el('li', 'cal-event-editing');
+      li.append(calEventForm(e));
+      list.append(li);
+      return;
+    }
+    const li = el('li', `cal-event c-${e.color}`);
+    const top = el('div', 'cal-event-top');
+    if (e.time) top.append(el('span', 'cal-event-time', e.time));
+    top.append(el('strong', 'cal-event-title', e.title || '(제목 없음)'));
+    const sub = [];
+    if (e.end) sub.push(`${formatShort(e.date)} ~ ${formatShort(e.end)}`);
+    if (e.yearly) sub.push('매년');
+    if (sub.length) top.append(el('span', 'cal-event-sub', sub.join(' · ')));
+    li.append(top);
+    if (e.memo) li.append(el('p', 'cal-event-memo free-text', e.memo));
+    if (canWrite()) {
+      const tools = el('div', 'item-tools');
+      tools.append(
+        button('수정', 'mini-btn', () => { calEditId = e.id; renderCalDay(); }),
+        confirmButton('삭제', 'mini-btn danger', '정말 삭제?', () => {
+          state.calendar = state.calendar.filter((x) => x.id !== e.id);
+          saveNow('calendar');
+          renderCalendar();
+        }),
+      );
+      li.append(tools);
+    }
+    list.append(li);
+  });
+
+  const parts = [head];
+  if (list.children.length) parts.push(list);
+  else if (calEditId !== 'new') parts.push(el('p', 'empty', '일정이 없어요.'));
+  if (canWrite() && calEditId === 'new') parts.push(calEventForm(null));
+  box.replaceChildren(...parts);
+}
+
+// 일정 넣기 · 고치기 칸
+function calEventForm(existing) {
+  const form = el('form', 'cal-form');
+
+  const title = textInput(existing?.title || '', '일정 이름', () => {});
+  title.required = true;
+  title.maxLength = 60;
+
+  const dateInput = (value) => {
+    const input = el('input', 'edit-input');
+    input.type = 'date';
+    input.value = value;
+    return input;
+  };
+  const date = dateInput(existing?.date || calSelected);
+  date.required = true;
+  const end = dateInput(existing?.end || '');
+  end.min = date.value;
+  date.addEventListener('change', () => { end.min = date.value; });
+  const time = el('input', 'edit-input');
+  time.type = 'time';
+  time.value = existing?.time || '';
+
+  let color = existing?.color || 'purple';
+  const colors = el('div', 'cal-colors');
+  colors.setAttribute('role', 'group');
+  colors.setAttribute('aria-label', '색');
+  const swatches = CAL_COLORS.map(([c, name]) => {
+    const b = button('', `cal-color c-${c}`, () => {
+      color = c;
+      swatches.forEach((s) => s.setAttribute('aria-pressed', String(s === b)));
+    });
+    b.setAttribute('aria-label', name);
+    b.title = name;
+    b.setAttribute('aria-pressed', String(c === color));
+    return b;
+  });
+  colors.append(...swatches);
+  const colorField = el('div', 'field');
+  colorField.append(el('span', 'field-label', '색'), colors);
+
+  const memo = textArea(existing?.memo || '', '메모 (안 써도 돼요)', () => {}, 2);
+  memo.maxLength = 300;
+
+  const yearlyLabel = el('label', 'cal-check');
+  const yearly = el('input');
+  yearly.type = 'checkbox';
+  yearly.checked = !!existing?.yearly;
+  yearlyLabel.append(yearly, el('span', '', '매년 반복 (생일·기념일)'));
+
+  const row = el('div', 'cal-form-row');
+  row.append(field('날짜', date), field('끝나는 날 (여러 날이면)', end), field('시간 (안 써도 돼요)', time));
+
+  const actions = el('div', 'form-actions');
+  const submit = el('button', 'btn', existing ? '고치기' : '넣기');
+  submit.type = 'submit';
+  actions.append(button('취소', 'mini-btn', () => { calEditId = null; renderCalDay(); }), submit);
+
+  form.append(field('일정', title), row, colorField, field('메모', memo), yearlyLabel, actions);
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!title.value.trim() || !ISO_DAY.test(date.value)) return;
+    const data = {
+      title: title.value.trim(),
+      date: date.value,
+      end: ISO_DAY.test(end.value) && end.value > date.value ? end.value : '',
+      time: time.value,
+      memo: memo.value.trim(),
+      color,
+      yearly: yearly.checked,
+    };
+    if (existing) Object.assign(existing, data);
+    else state.calendar.push({ id: uid(), ...data });
+    saveNow('calendar');
+    calEditId = null;
+    calSelected = data.date;
+    calGoTo(data.date);
+    renderCalendar();
+  });
+
+  setTimeout(() => title.focus(), 0);
+  return form;
+}
+
+$('cal-prev').addEventListener('click', () => calMove(-1));
+$('cal-next').addEventListener('click', () => calMove(1));
+$('cal-today').addEventListener('click', () => {
+  calSelected = todayISO();
+  calEditId = null;
+  calGoTo(calSelected);
+  renderCalendar();
+});
+
+
+/* ---------- 17. 말랑 클리커 ----------
+   그림을 누르면 고른 효과음과 함께 말랑하게 움직여요.
+   효과음은 녹음 파일이 아니라, 누를 때마다 브라우저가 직접 만들어 내는 소리예요 (Web Audio).
+   그래서 누를 때마다 조금씩 다르게 들려요. */
+
+const CLICKER_SOUNDS = [
+  { id: 'slime', name: '슬라임', bits: ['●', '○', '◦'], colors: ['#1fc2ff', '#8f4dff', '#8fe3ff'] },
+  { id: 'butter', name: '버터슬라임', bits: ['●', '◆'], colors: ['#ecebf1', '#c4a3ff', '#9aa1ff'] },
+  { id: 'wax', name: '왁뿌볼', bits: ['■', '▪', '▴'], colors: ['#2333ff', '#8f4dff', '#1fc2ff', '#ecebf1'] },
+];
+
+// 누를 때 그림이 움직이는 모양 (아래쪽을 바닥 삼아 찌그러져요)
+const CLICKER_MOTION = {
+  slime: {
+    duration: 760,
+    frames: [
+      { transform: 'scale(1, 1)' },
+      { transform: 'scale(1.2, 0.78)', offset: 0.18 },
+      { transform: 'scale(0.86, 1.16)', offset: 0.38 },
+      { transform: 'scale(1.1, 0.92)', offset: 0.56 },
+      { transform: 'scale(0.95, 1.05)', offset: 0.74 },
+      { transform: 'scale(1.02, 0.99)', offset: 0.88 },
+      { transform: 'scale(1, 1)' },
+    ],
+  },
+  butter: {
+    duration: 820,
+    easing: 'ease-in-out',
+    frames: [
+      { transform: 'scale(1, 1)' },
+      { transform: 'scale(1.13, 0.86)', offset: 0.35 },
+      { transform: 'scale(1.06, 0.94)', offset: 0.6 },
+      { transform: 'scale(1, 1)' },
+    ],
+  },
+  // 왁뿌볼: 빠각! 빠각! 두 번 꾹꾹 눌리며 살짝 흔들려요
+  wax: {
+    duration: 480,
+    frames: [
+      { transform: 'scale(1, 1) rotate(0deg)' },
+      { transform: 'scale(1.07, 0.9) rotate(-2deg)', offset: 0.1 },
+      { transform: 'scale(1.02, 0.97) rotate(1deg)', offset: 0.24 },
+      { transform: 'scale(1.06, 0.91) rotate(2deg)', offset: 0.36 },
+      { transform: 'scale(1.01, 0.98) rotate(-1deg)', offset: 0.52 },
+      { transform: 'scale(1.02, 0.97) rotate(0.5deg)', offset: 0.7 },
+      { transform: 'scale(1, 1) rotate(0deg)' },
+    ],
+  },
+};
+
+// 효과음 만들기
+const Asmr = (() => {
+  let ctx = null;
+  let out = null;
+  let noise = null;
+
+  function setup() {
+    if (ctx) {
+      if (ctx.state === 'suspended') ctx.resume();
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC();
+    const limiter = ctx.createDynamicsCompressor();
+    out = ctx.createGain();
+    out.gain.value = 0.9;
+    out.connect(limiter);
+    limiter.connect(ctx.destination);
+    // 1초짜리 "쉬이" 소리(백색 소음)를 만들어 두고 잘라 써요
+    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+  }
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  // 필터를 거친 짧은 소음: 공기 빠지는 소리, 바삭 부서지는 소리
+  function hiss(t, { dur, peak, attack = 0.005, type = 'lowpass', from, to = from, q = 0.7 }) {
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.Q.value = q;
+    filter.frequency.setValueAtTime(from, t);
+    filter.frequency.exponentialRampToValueAtTime(to, t + dur);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(peak, t + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(out);
+    src.start(t, rand(0, 0.5));
+    src.stop(t + dur + 0.02);
+  }
+
+  // 뽁 하고 터지는 방울 소리
+  function pop(t, { freq, rise = 2.2, dur = 0.05, peak = 0.3 }) {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.exponentialRampToValueAtTime(freq * rise, t + dur * 0.7);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(peak, t + 0.003);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+
+  const SOUNDS = {
+    // 슬라임: 찌걱거리는 물기 + 뽁뽁 터지는 작은 방울들
+    slime(t) {
+      hiss(t, { dur: 0.26, peak: 0.22, attack: 0.02, type: 'bandpass', from: 550, to: 1700, q: 1.6 });
+      const n = 4 + Math.floor(Math.random() * 5);
+      for (let i = 0; i < n; i += 1) {
+        pop(t + rand(0, 0.24), { freq: rand(260, 760), rise: rand(1.8, 3), dur: rand(0.03, 0.06), peak: rand(0.12, 0.3) });
+      }
+    },
+    // 버터슬라임: 부드럽고 묵직하게 푸욱
+    butter(t) {
+      hiss(t, { dur: 0.4, peak: 0.5, attack: 0.05, from: 950, to: 200 });
+      const n = 2 + Math.floor(Math.random() * 2);
+      for (let i = 0; i < n; i += 1) {
+        pop(t + rand(0.05, 0.3), { freq: rand(130, 250), rise: rand(1.4, 1.9), dur: rand(0.06, 0.09), peak: rand(0.1, 0.18) });
+      }
+    },
+    // 왁뿌볼: 얇은 왁스 껍질이 빠각빠각 깨지는 소리
+    // 한 번 누르면 "빠각"이 2~3번 이어져요. 빠 = 껍질이 탁 깨지는 또렷한 소리, 각 = 금 가며 잘게 부서지는 조각
+    wax(t) {
+      const cracks = 2 + Math.floor(Math.random() * 2);
+      let at = t;
+      for (let c = 0; c < cracks; c += 1) {
+        const level = 1 - c * 0.18;  // 뒤로 갈수록 조금씩 작게
+        // 빠: 짧고 또렷하게 (너무 높은 소리는 빼서 귀가 아프지 않게)
+        hiss(at, { dur: 0.018, peak: 1.1 * level, attack: 0.0006, type: 'bandpass', from: rand(1800, 2600), to: rand(1200, 1600), q: 1.2 });
+        // 껍질 두께감 (살짝 묵직한 몸통)
+        hiss(at, { dur: 0.035, peak: 0.45 * level, attack: 0.001, type: 'bandpass', from: rand(700, 1000), q: 1 });
+        // 각: 바로 뒤따라 잘게 갈라지는 조각들
+        const n = 8 + Math.floor(Math.random() * 6);
+        for (let i = 0; i < n; i += 1) {
+          hiss(at + 0.006 + Math.pow(Math.random(), 1.6) * 0.06, {
+            dur: rand(0.004, 0.012), peak: rand(0.15, 0.5) * level, attack: 0.0006,
+            type: 'bandpass', from: rand(1500, 4500), q: rand(1, 2.5),
+          });
+        }
+        at += rand(0.09, 0.14);
+      }
+      // 마지막에 부스러기가 사르르
+      for (let i = 0; i < 8; i += 1) {
+        hiss(at + rand(0, 0.08), {
+          dur: rand(0.005, 0.012), peak: rand(0.02, 0.06), attack: 0.001,
+          type: 'bandpass', from: rand(2000, 4000), q: 1.2,
+        });
+      }
+    },
+  };
+
+  function play(id) {
+    try {
+      setup();
+      (SOUNDS[id] || SOUNDS.slime)(ctx.currentTime + 0.005);
+    } catch {
+      // 소리를 못 내는 브라우저여도 움직임은 그대로
+    }
+  }
+
+  return { play };
+})();
+
+const CLICK_COUNT_KEY = 'rastabannest:clicks';
+const CLICK_SOUND_KEY = 'rastabannest:clickerSound';
+
+function localGet(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function localSet(key, value) {
+  try { localStorage.setItem(key, String(value)); } catch { /* 저장 못 해도 괜찮아요 */ }
+}
+
+let clickCount = Number(localGet(CLICK_COUNT_KEY)) || 0;
+
+function clickerSound() {
+  const id = localGet(CLICK_SOUND_KEY) || state.clicker.sound;
+  return CLICKER_SOUNDS.find((s) => s.id === id) || CLICKER_SOUNDS[0];
+}
+
+const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
+
+// 누른 자리에서 작은 조각이 톡톡 튀어나와요
+function spawnBits(stage, x, y, sound) {
+  const count = sound.id === 'wax' ? 10 : 6;
+  for (let i = 0; i < count; i += 1) {
+    const bit = el('span', 'clicker-bit', pickOne(sound.bits));
+    bit.style.left = `${x}px`;
+    bit.style.top = `${y}px`;
+    bit.style.color = pickOne(sound.colors);
+    stage.append(bit);
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 28 + Math.random() * 42;
+    const dx = Math.cos(angle) * dist;
+    const dy = Math.sin(angle) * dist - 18;
+    bit.animate([
+      { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.4)`, opacity: 0 },
+    ], { duration: 500 + Math.random() * 300, easing: 'cubic-bezier(.2, .7, .4, 1)' }).onfinish = () => bit.remove();
+  }
+}
+
+function updateClickCount() {
+  $('clicker-count').textContent = clickCount ? `꾹꾹 ${clickCount.toLocaleString()}` : '';
+}
+
+function pressClicker(point, sound = clickerSound(), counted = true) {
+  Asmr.play(sound.id);
+
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const toy = $('clicker-toy');
+    const motion = CLICKER_MOTION[sound.id];
+    toy.getAnimations().forEach((a) => a.cancel());
+    toy.animate(motion.frames, { duration: motion.duration, easing: motion.easing || 'ease-out' });
+
+    const stage = $('clicker-stage');
+    const rect = stage.getBoundingClientRect();
+    const x = point ? point.x - rect.left : rect.width / 2;
+    const y = point ? point.y - rect.top : rect.height / 2;
+    spawnBits(stage, x, y, sound);
+  }
+
+  if (counted) {
+    clickCount += 1;
+    localSet(CLICK_COUNT_KEY, clickCount);
+    updateClickCount();
+  }
+}
+
+function renderClickerSounds() {
+  const current = clickerSound().id;
+  $('clicker-sounds').replaceChildren(...CLICKER_SOUNDS.map((sound) => {
+    const b = button(sound.name, 'mini-btn clicker-chip', () => {
+      localSet(CLICK_SOUND_KEY, sound.id);
+      if (editing) {
+        state.clicker.sound = sound.id;  // 편집 중에 고르면 손님에게 처음 들리는 소리로 저장
+        saveNow('clicker');
+      }
+      renderClickerSounds();
+      pressClicker(null, sound, false);  // 고르면 한 번 들려줘요
+    });
+    b.setAttribute('aria-pressed', String(sound.id === current));
+    return b;
+  }));
+}
+
+async function renderClicker() {
+  const toy = $('clicker-toy');
+  const id = state.clicker.image;
+  const url = id ? await Store.photoURL(id) : '';
+  const stage = $('clicker-stage');
+  toy.querySelector('img')?.remove();
+  stage.style.removeProperty('--ratio');
+  $('clicker-default').style.display = url ? 'none' : '';
+  if (url) {
+    const img = el('img', 'clicker-img');
+    // 그림 칸을 그림 비율에 맞춰요 (하얀 바탕 칸이 그림에 딱 맞게 줄어들어요)
+    img.addEventListener('load', () => {
+      if (img.isConnected && img.naturalWidth && img.naturalHeight) {
+        stage.style.setProperty('--ratio', (img.naturalWidth / img.naturalHeight).toFixed(4));
+      }
+    });
+    img.src = url;
+    img.alt = '';
+    img.draggable = false;
+    toy.append(img);
+  }
+  $('clicker-photo-remove').hidden = !id;
+  renderClickerSounds();
+  updateClickCount();
+}
+
+// 마우스·손가락은 누르는 순간 바로 반응하고, 키보드(엔터·스페이스)는 click으로 받아요
+$('clicker-stage').addEventListener('pointerdown', (event) => {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  pressClicker({ x: event.clientX, y: event.clientY });
+});
+
+$('clicker-stage').addEventListener('click', (event) => {
+  if (event.detail === 0) pressClicker(null);
+});
+
+$('clicker-photo-btn').addEventListener('click', () => $('clicker-photo-input').click());
+
+$('clicker-photo-input').addEventListener('change', async (event) => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  try {
+    $('save-status').textContent = '사진 올리는 중…';
+    const id = await uploadSmall(file, 600, true);  // 투명한 배경을 살려서 올려요
+    const old = state.clicker.image;
+    state.clicker.image = id;
+    if (await saveNow('clicker') && old) Store.removePhoto(old);
+    renderClicker();
+  } catch (error) {
+    $('save-status').textContent = error.message;
+  }
+});
+
+armButton($('clicker-photo-remove'), '정말?', async () => {
+  if (!state.clicker.image) return;
+  const old = state.clicker.image;
+  state.clicker.image = null;
+  if (await saveNow('clicker')) Store.removePhoto(old);
+  renderClicker();
+});
+
+
+/* ---------- 18. 시작하기 ---------- */
+
+function renderAll() {
+  renderInlineText('owner-name', 'ownerName', '이름', 20);
+  renderFreeText('side-text', 'side', '나를 자유롭게 소개해요');
+  renderProfilePhoto();
+  renderFreeText('welcome-text', 'welcome', '손님에게 하고 싶은 인사');
+  renderNews();
+  renderRows('now-rows', 'now', 'list');
+  renderRows('profile-rows', 'profileRows', 'table');
+  renderFreeText('profile-intro', 'profileIntro', '나를 소개하는 글');
+  renderNostalgia();
+  renderDiary();
+  renderGallery();
+  renderMyBanner();
+  renderIntroSetting();
+  renderBanners();
+  renderBoard();
+  renderGuestbook();
+  renderCalendar();
+  renderBgm();
+  renderDday();
+  renderClicker();
+}
+
+// 저장된 내용의 모양이 기본 내용과 같은지 확인해요 (망가진 데이터 대비)
+function sameShape(value, fallback) {
+  if (fallback === null) return value === null || typeof value === 'string';
+  if (Array.isArray(fallback)) return Array.isArray(value);
+  return value !== null && typeof value === typeof fallback && !Array.isArray(value);
+}
+
+async function init() {
+  // 인터넷 저장소에서 내용을 불러와요
+  try {
+    await Store.init();
+  } catch {
+    loadFailed = true;
+    showNotice('인터넷 저장소에 연결하지 못해서 기본 내용을 보여 주고 있어요. 잠시 뒤에 새로고침해 주세요.');
+  }
+
+  for (const [key, fallback] of Object.entries(DEFAULTS)) {
+    const loaded = await Store.load(key, undefined);
+    state[key] = loaded !== undefined && sameShape(loaded, fallback) ? loaded : structuredClone(fallback);
+  }
+  if (!Array.isArray(state.board.cats) || !Array.isArray(state.board.posts)) {
+    state.board = structuredClone(DEFAULTS.board);
+  }
+  // 예전 BGM(음악 파일 방식) 내용은 유튜브 플레이리스트로 새로 시작해요
+  if (!Array.isArray(state.bgm.tracks)) state.bgm = { tracks: [] };
+  state.bgm.tracks = state.bgm.tracks.filter((t) => t && typeof t.id === 'string' && /^[\w-]{11}$/.test(t.videoId));
+  // 예전 "제목"(예: 블프 ♥ 누구)은 하트를 기준으로 왼쪽·오른쪽 이름으로 나눠요
+  if (typeof state.dday.left !== 'string' || typeof state.dday.right !== 'string') {
+    const old = typeof state.dday.title === 'string' ? state.dday.title.trim() : '';
+    const [first = '', ...rest] = old.split(/\s*[♥❤♡]️?\s*/);
+    if (typeof state.dday.left !== 'string') state.dday.left = first;
+    if (typeof state.dday.right !== 'string') state.dday.right = rest.join(' ');
+  }
+  delete state.dday.title;
+  if (typeof state.dday.date !== 'string') state.dday.date = '';
+  if (!CLICKER_SOUNDS.some((s) => s.id === state.clicker.sound)) state.clicker.sound = 'slime';
+  if (typeof state.clicker.image !== 'string') state.clicker.image = null;
+  if (typeof state.intro.image !== 'string') state.intro.image = null;
+  if (typeof state.intro.text !== 'string') state.intro.text = DEFAULTS.intro.text;
+  normalizeNostalgia();
+  normalizeCalendar();
+  state.guestbook = [];
+
+  // 주소 뒤에 # 없이 들어왔으면 인트로부터 (이미지가 없으면 바로 홈)
+  if (introOpen) openIntro();
+
+  // 주소 끝에 #board 나 #board/글번호 처럼 붙어 있으면 그 페이지(그 글·사진·일기)부터 열어요
+  const startPage = readRoute();
+  if (startPage) showPage(startPage);
+
+  // 전에 로그인해 둔 주인장이면 처음부터 글쓰기 버튼을 보여 줘요
+  // (손님은 로그인 기록이 없어서 인터넷에 묻지 않고 바로 넘어가요)
+  if (!loadFailed) {
+    try {
+      owner = await Store.isOwner();
+    } catch {
+      owner = false;
+    }
+  }
+  updateOwnerUI();
+
+  renderAll();
+  scrollToDiaryFocus();
+  countVisit();
+  reloadGuestbook();
+  reloadComments();
+  setupPlayer();  // 곡이 있으면 유튜브 화면을 미리 준비해 둬요 (누르면 바로 나오게)
+}
+
+init();
