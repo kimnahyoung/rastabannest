@@ -846,21 +846,25 @@ body.editing .bubble::after { display: none; }
   flex-direction: column;
   align-items: center;
   gap: var(--story-gap);
-  padding-top: 14px;
+  padding: 10px 0;
 }
 
 /* 화면이 넉넉하면 동그라미를 조금 크게, 낮으면 조금 작게 (8개가 창 안에 다 들어오게) */
 @media (min-height: 860px) {
-  .tabs { --story: 52px; --story-gap: 13px; padding-top: 18px; }
+  .tabs { --story: 52px; --story-gap: 13px; }
 }
 
 @media (max-height: 780px) {
-  .tabs { --story: 38px; --story-gap: 6px; padding-top: 8px; }
+  .tabs { --story: 38px; --story-gap: 6px; padding: 6px 0; }
 }
 
 .story {
   position: relative;  /* 꾸미기 모드의 + · × 단추가 동그라미에 붙어요 */
 }
+
+/* 세로줄 가운데에 모아요 (위아래 남는 칸을 똑같이 나눠요. 자리가 모자라면 위에서부터 그대로) */
+.story:first-child { margin-top: auto; }
+.story:last-child { margin-bottom: auto; }
 
 .tab {
   display: flex;
@@ -3706,6 +3710,10 @@ body.editing .window-body { height: clamp(520px, calc(100vh - 180px), 740px); }
   .tabs::-webkit-scrollbar { display: none; }
 
   .story { flex: 0 0 auto; }
+
+  /* 한 줄에 다 들어가면 가로 가운데로, 넘치면 왼쪽부터 밀어서 봐요 */
+  .story:first-child { margin-top: 0; margin-left: auto; }
+  .story:last-child { margin-bottom: 0; margin-right: auto; }
 
   .tab { width: 66px; }
 
