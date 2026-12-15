@@ -1454,12 +1454,13 @@ const contentPanel = document.querySelector('.content-panel');
 
 // 창 위 주소창에 보이는 이름
 const ADDRESS = {
-  home: 'home', profile: 'profile', nostalgia: 'ALR-IN', diary: 'diary',
+  home: 'home', profile: 'profile', nostalgia: 'ARL-IN', diary: 'diary',
   photos: 'album', board: 'board', guestbook: 'guestbook', calendar: 'calendar',
 };
 
-// 주소는 대문자·소문자를 가리지 않아요 (#alr-in 으로 와도 낙뢰천공 페이지가 열리고, 주소는 #ALR-IN 으로 고쳐져요)
+// 주소는 대문자·소문자를 가리지 않아요 (#arl-in 으로 와도 낙뢰천공 페이지가 열리고, 주소는 #ARL-IN 으로 고쳐져요)
 const PAGE_OF = Object.fromEntries(Object.entries(ADDRESS).map(([page, name]) => [name.toLowerCase(), page]));
+PAGE_OF['alr-in'] = 'nostalgia';  // 예전 주소 #ALR-IN 으로 와도 낙뢰천공이 열리고 #ARL-IN 으로 고쳐져요
 
 /* 글·사진·일기마다 고유 주소가 있어요 (공유하거나 새 탭으로 열 수 있게)
      …/#board/글번호   게시판 글 하나
@@ -3038,7 +3039,7 @@ $('diary-new').addEventListener('click', () => {
 });
 
 
-/* ---------- 10-1. 낙뢰천공 (…/#ALR-IN) ----------
+/* ---------- 10-1. 낙뢰천공 (…/#ARL-IN) ----------
    캐릭터 두 명의 카드, 서사 타임라인, 소중한 물건, 둘이 나누는 대화(말풍선).
    손님에게는 예쁘게 보여 주고, 꾸미기 모드에서는 전부 고치고 · 더하고 · 지울 수 있어요.
    캐릭터 1(왼쪽)은 보라, 캐릭터 2(오른쪽)는 형광 파랑이에요. (디데이 하트처럼) */
