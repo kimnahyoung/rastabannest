@@ -1177,7 +1177,8 @@ h2.sec-title { font-size: 46px; line-height: 0.95; letter-spacing: -0.035em; }
 
 .welcome-title {
   --wt-color: var(--blue-light);
-  margin: 0 0 6px -3px;
+  margin: 0 0 6px;
+  padding-left: 0.1em;  /* A 처럼 왼쪽으로 튀어나오는 글자가 잘리지 않게 (글자 크기에 맞춰 늘어나요) */
   font-family: var(--font-display);
   font-weight: 900;
   font-size: var(--wt-size, 92px);
