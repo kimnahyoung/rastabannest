@@ -48,9 +48,10 @@
   로그인한 뒤 "✎ 꾸미기"를 누르면 이름·소개글·BGM·디데이 같은 꾸밈을 화면에서 바로 고칠 수 있어요.
 -->
 
-<!-- 인트로 화면: 주소 뒤에 #home 같은 게 없이 들어오면 먼저 떠요. 누르면 홈으로 들어가요.
-     이미지는 꾸미기 모드 → 홈 맨 아래 "INTRO"에서 정해요. 이미지가 없으면 바로 홈이 떠요. -->
+<!-- 인트로 화면: 주소 뒤에 #home 같은 게 없이 들어오면 먼저 떠요. 누르면 홈으로 들어가면서 BGM 이 켜져요.
+     가운데 그림 · 배경 그림은 꾸미기 모드 → 홈 맨 아래 "INTRO"에서 정해요. 둘 다 없으면 바로 홈이 떠요. -->
 <div class="intro" id="intro" role="button" tabindex="0" aria-label="눌러서 홈으로 들어가기" hidden>
+  <div class="intro-bg" id="intro-bg" aria-hidden="true"></div>
   <div class="intro-inner">
     <div class="intro-pic" id="intro-pic"></div>
     <p class="intro-text" id="intro-text"></p>
@@ -171,7 +172,7 @@
           <!-- 인트로 화면 설정 (꾸미기 모드에서만 보여요) -->
           <div class="banner-sec" id="intro-setting" hidden>
             <h3 class="sec-title">INTRO (처음 화면)</h3>
-            <div class="my-banner" id="intro-edit"></div>
+            <div class="intro-edit" id="intro-edit"></div>
           </div>
         </section>
 

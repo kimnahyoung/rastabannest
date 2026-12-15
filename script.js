@@ -73,7 +73,7 @@ const DEFAULTS = {
       },
     ],
   },
-  intro: { image: null, text: 'CLICK TO ENTER' },  // 처음 들어올 때 뜨는 인트로 화면
+  intro: { image: null, bg: null, text: 'CLICK TO ENTER' },  // 처음 들어올 때 뜨는 인트로 화면 (가운데 그림 · 배경 그림 · 문구)
   myBanner: null,                          // 친구들이 가져가는 내 배너 (사진 id)
   myBannerText: '테스트 중입니다',  // 내 배너 밑 소개 문구
   banners: [],                             // 홈 아래 링크 배너 [{ id, image(사진 id), link, name }]
@@ -2755,7 +2755,7 @@ function makeBannerForm() {
 /* ---------- 9-2. 인트로 화면 ----------
    주소 뒤에 # 없이(사이트 주소만) 들어오면 주인장이 정한 이미지가 먼저 떠요.
    아무 데나 누르면(또는 Enter) 홈으로 들어가면서 BGM도 시작돼요. #guestbook 처럼 주소를 붙여서 오면 인트로 없이 바로 그 페이지로.
-   이미지가 없으면 인트로 없이 바로 홈이에요. */
+   가운데 그림(액자)과 배경 그림(화면을 꽉 채움)은 따로 정해요. 둘 다 없으면 인트로 없이 바로 홈이에요. */
 
 const intro = $('intro');
 let introOpen = !intro.hidden;  // index.html 이 주소를 보고 미리 펼쳐 둔 경우
@@ -2768,16 +2768,40 @@ function introBolt() {
 }
 
 async function openIntro() {
-  const { image, text } = state.intro;
-  if (!image) {
+  const { image, bg, text } = state.intro;
+  if (!image && !bg) {
     closeIntro();
     return;
   }
-  const img = el('img', 'intro-img');
-  img.src = await Store.photoURL(image);
-  img.alt = '';
-  img.draggable = false;
-  $('intro-pic').replaceChildren(img, introBolt());  // 그림 위 작은 번개 장식
+  const [picURL, bgURL] = await Promise.all([
+    image ? Store.photoURL(image) : null,
+    bg ? Store.photoURL(bg) : null,
+  ]);
+
+  // 배경 그림: 화면을 꽉 채워요 (없으면 기본 밤하늘 + 번개 줄기)
+  const bgBox = $('intro-bg');
+  bgBox.replaceChildren();
+  if (bgURL) {
+    const back = el('img', 'intro-bg-img');
+    back.src = bgURL;
+    back.alt = '';
+    back.draggable = false;
+    bgBox.append(back);
+  }
+  intro.classList.toggle('has-bg', !!bgURL);
+
+  // 가운데 그림: 액자에 담아요 (없으면 배경 그림과 문구만)
+  const pic = $('intro-pic');
+  if (picURL) {
+    const img = el('img', 'intro-img');
+    img.src = picURL;
+    img.alt = '';
+    img.draggable = false;
+    pic.replaceChildren(img, introBolt());  // 그림 위 작은 번개 장식
+  } else {
+    pic.replaceChildren();
+  }
+  pic.hidden = !picURL;
   $('intro-text').textContent = text.trim();
   $('intro-text').hidden = !text.trim();
   introOpen = true;
@@ -2809,28 +2833,29 @@ intro.addEventListener('keydown', (event) => {
   }
 });
 
-// 꾸미기 모드: 홈 맨 아래 "INTRO" 칸에서 이미지 · 문구 정하기
-async function renderIntroSetting() {
-  const sec = $('intro-setting');
-  const box = $('intro-edit');
-  sec.hidden = !editing;
-  box.replaceChildren();
-  if (!editing) return;
+// 꾸미기 모드: 홈 맨 아래 "INTRO" 칸에서 가운데 그림 · 배경 그림 · 문구 정하기
+const INTRO_IMAGES = [
+  { key: 'image', label: '가운데 그림', size: 1600 },  // 액자에 담겨 가운데에 떠요
+  { key: 'bg', label: '배경 그림', size: 2400 },       // 화면을 꽉 채워요 (큰 화면에서도 또렷하게 조금 크게)
+];
+let introSettingTurn = 0;  // 그리는 도중에 다시 그리기 시작하면 앞의 것은 그만둬요
 
-  const id = state.intro.image;
+// 그림 한 줄: 작은 미리보기 + 올리기 · 바꾸기 · 지우기
+async function introImageRow({ key, label, size }) {
+  const id = state.intro[key];
+  const row = el('div', 'my-banner');
   const preview = el('div', 'banner-preview my-banner-img intro-preview');
   const info = el('div', 'my-banner-info');
-  box.append(preview, info);
+  row.append(preview, info);
 
   if (id) {
     const img = el('img', 'banner-img');
     img.src = await Store.photoURL(id);
-    if (state.intro.image !== id || !editing) return;  // 그 사이에 바뀌었으면 그만
-    img.alt = '인트로 이미지';
+    img.alt = label;
     preview.append(img);
   } else {
     preview.classList.add('is-empty');
-    preview.textContent = '인트로 없음';
+    preview.textContent = `${label} 없음`;
   }
 
   const fileInput = el('input');
@@ -2844,26 +2869,56 @@ async function renderIntroSetting() {
     const file = fileInput.files[0];
     fileInput.value = '';
     if (!file) return;
-    status.textContent = '인트로 이미지 올리는 중…';
+    status.textContent = `${label} 올리는 중…`;
     let image;
     try {
-      image = await uploadSmall(file, 1600, true);  // 큰 사진은 1600px로 줄여요 (GIF는 그대로 움직여요)
+      image = await uploadSmall(file, size, true);  // 큰 사진은 줄여요 (GIF는 그대로 움직여요)
     } catch (error) {
       status.textContent = error.message;
       return;
     }
-    const old = state.intro.image;
-    state.intro.image = image;
+    const old = state.intro[key];
+    state.intro[key] = image;
     if (await saveNow('intro')) {
       if (old) Store.removePhoto(old);
       renderIntroSetting();
     } else {
-      state.intro.image = old;
+      state.intro[key] = old;
       Store.removePhoto(image);
       status.textContent = '저장하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.';
     }
   });
 
+  const tools = el('div', 'item-tools my-banner-edit');
+  tools.append(button(id ? `${label} 바꾸기` : `${label} 올리기`, 'mini-btn', () => fileInput.click()));
+  if (id) {
+    tools.append(confirmButton('지우기', 'mini-btn danger', '정말 지울까요?', async () => {
+      const old = state.intro[key];
+      state.intro[key] = null;
+      if (await saveNow('intro')) Store.removePhoto(old);
+      else state.intro[key] = old;
+      renderIntroSetting();
+    }));
+  }
+
+  info.append(el('p', 'intro-row-title', label), tools, status, fileInput);
+  return row;
+}
+
+async function renderIntroSetting() {
+  const sec = $('intro-setting');
+  const box = $('intro-edit');
+  const turn = ++introSettingTurn;
+  sec.hidden = !editing;
+  if (!editing) {
+    box.replaceChildren();
+    return;
+  }
+
+  const rows = await Promise.all(INTRO_IMAGES.map(introImageRow));
+  if (turn !== introSettingTurn || !editing) return;  // 그 사이에 바뀌었으면 그만
+
+  const has = !!(state.intro.image || state.intro.bg);
   const textField = textInput(state.intro.text, '인트로 문구', (value) => {
     state.intro.text = value;
     saveLater('intro');
@@ -2871,30 +2926,18 @@ async function renderIntroSetting() {
   textField.maxLength = 40;
   textField.setAttribute('aria-label', '인트로 문구');
 
+  const foot = el('div', 'my-banner-info');
   const tools = el('div', 'item-tools my-banner-edit');
-  tools.append(button(id ? '이미지 바꾸기' : '인트로 이미지 올리기', 'mini-btn', () => fileInput.click()));
-  if (id) {
-    tools.append(
-      button('미리보기', 'mini-btn', () => openIntro()),
-      confirmButton('지우기', 'mini-btn danger', '정말 지울까요?', async () => {
-        const old = state.intro.image;
-        state.intro.image = null;
-        if (await saveNow('intro')) Store.removePhoto(old);
-        else state.intro.image = old;
-        renderIntroSetting();
-      }),
-    );
-  }
-
-  info.append(
-    tools,
+  if (has) tools.append(button('인트로 미리보기', 'mini-btn', () => openIntro()));
+  foot.append(
+    el('p', 'intro-row-title', '문구'),
     textField,
-    status,
-    fileInput,
-    el('p', 'banner-tip', id
-      ? `주소창에 ${SITE_HOST} 만 치고 들어오면 이 화면이 먼저 떠요. 누르면 홈으로 들어가요.`
-      : '이미지를 올리면, 처음 들어올 때 그 이미지가 먼저 뜨고 누르면 홈으로 들어가요. 움직이는 GIF도 돼요.'),
+    tools,
+    el('p', 'banner-tip', has
+      ? `주소창에 ${SITE_HOST} 만 치고 들어오면 이 화면이 먼저 떠요. 누르면 홈으로 들어가면서 BGM 이 켜져요.`
+      : '가운데 그림이나 배경 그림을 올리면, 처음 들어올 때 이 화면이 먼저 뜨고 누르면 홈으로 들어가면서 BGM 이 켜져요. 움직이는 GIF도 돼요.'),
   );
+  box.replaceChildren(...rows, foot);
 }
 
 // 사진 크게 보기
@@ -5220,7 +5263,7 @@ async function renderClicker() {
   $('clicker-default').style.display = url ? 'none' : '';
   if (url) {
     const img = el('img', 'clicker-img');
-    // 그림 칸을 그림 비율에 맞춰요 (하얀 바탕 칸이 그림에 딱 맞게 줄어들어요)
+    // 그림 칸을 그림 비율에 맞춰요 (칸이 그림에 딱 맞게 줄어들고, 투명한 부분은 뒤가 비쳐요)
     img.addEventListener('load', () => {
       if (img.isConnected && img.naturalWidth && img.naturalHeight) {
         stage.style.setProperty('--ratio', (img.naturalWidth / img.naturalHeight).toFixed(4));
@@ -5338,12 +5381,13 @@ async function init() {
   if (!CLICKER_SOUNDS.some((s) => s.id === state.clicker.sound)) state.clicker.sound = 'slime';
   if (typeof state.clicker.image !== 'string') state.clicker.image = null;
   if (typeof state.intro.image !== 'string') state.intro.image = null;
+  if (typeof state.intro.bg !== 'string') state.intro.bg = null;
   if (typeof state.intro.text !== 'string') state.intro.text = DEFAULTS.intro.text;
   normalizeNostalgia();
   normalizeCalendar();
   state.guestbook = [];
 
-  // 주소 뒤에 # 없이 들어왔으면 인트로부터 (이미지가 없으면 바로 홈)
+  // 주소 뒤에 # 없이 들어왔으면 인트로부터 (가운데 그림 · 배경 그림이 둘 다 없으면 바로 홈)
   if (introOpen) openIntro();
 
   // 주소 끝에 #board 나 #board/글번호 처럼 붙어 있으면 그 페이지(그 글·사진·일기)부터 열어요
