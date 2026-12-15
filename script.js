@@ -3052,7 +3052,7 @@ function nsCharEditor(c, i) {
   const top = el('div', 'ns-edit-photo');
   top.append(nsPhotoPreview(c.photo, 'is-small'), nsPhotoTools(c, key, 800));
 
-  const keywords = textInput(c.keywords.join(', '), '키워드', (value) => {
+  const keywords = textInput(c.keywords.join(', '), '테스트', (value) => {
     c.keywords = value.split(',').map((k) => k.trim()).filter(Boolean);
     saveLater(key);
   });
@@ -3060,11 +3060,11 @@ function nsCharEditor(c, i) {
   box.append(
     head,
     top,
-    nsInput(c, 'name', key, '이름', '', 30),
-    nsInput(c, 'title', key, '한 줄 소개', '', 40),
-    nsInput(c, 'info', key, '기본 정보', '', 40),
-    nsArea(c, 'quote', key, '대사', '캐릭터를 잘 보여 주는 대사 한마디', 2),
-    nsArea(c, 'desc', key, '설정', '간단한 설정을 적어요', 4),
+    nsInput(c, 'name', key, '이름', '테스트', 30),
+    nsInput(c, 'title', key, '한 줄 소개', '테스트', 40),
+    nsInput(c, 'info', key, '기본 정보', '테스트', 40),
+    nsArea(c, 'quote', key, '대사', '테스트 중입니다', 2),
+    nsArea(c, 'desc', key, '설정', '테스트 중입니다', 4),
     field('키워드 (쉼표 , 로 나눠 적어요)', keywords),
   );
   return box;
@@ -3085,9 +3085,9 @@ function renderNsTimeline() {
       head.append(el('span', 'ns-edit-title', `#${index + 1}`), nsItemTools(list, t, key));
       card.append(
         head,
-        nsInput(t, 'label', key, '띠 문구 (작은 이름표)', '', 60),
-        nsInput(t, 'title', key, '제목', '', 60),
-        nsArea(t, 'body', key, '내용', '이 시기에 있었던 일을 적어요', 5),
+        nsInput(t, 'label', key, '띠 문구 (작은 이름표)', '테스트', 60),
+        nsInput(t, 'title', key, '제목', '테스트', 60),
+        nsArea(t, 'body', key, '내용', '테스트 중입니다', 5),
       );
       return card;
     });
@@ -3144,9 +3144,9 @@ function renderNsItems() {
       card.append(
         head,
         top,
-        nsInput(item, 'name', key, '이름', '', 40),
+        nsInput(item, 'name', key, '이름', '테스트', 40),
         field('누구의 물건?', owner),
-        nsArea(item, 'desc', key, '설명', '어떤 물건인지, 왜 소중한지', 3),
+        nsArea(item, 'desc', key, '설명', '테스트 중입니다', 3),
       );
       return card;
     });
@@ -3162,7 +3162,7 @@ function renderNsItems() {
   const grid = el('div', 'ns-items');
   list.forEach((item) => {
     const card = el('article', `ns-item${item.owner === null ? '' : ` ns-c${item.owner}`}`);
-    const name = item.name.trim() || '소중한 물건';
+    const name = item.name.trim() || '테스트';
     if (item.photo) card.append(nsZoomPic(item.photo, name, 'ns-item-pic'));
     const head = el('div', 'ns-item-head');
     if (item.owner !== null) head.append(el('span', 'ns-owner', nsName(item.owner)));
@@ -3201,7 +3201,7 @@ function renderNsTalk() {
 
       const head = el('div', 'ns-edit-head');
       head.append(who, nsItemTools(list, line, key));
-      const text = textArea(line.text, line.who === 'note' ? '지문' : '대사', (value) => {
+      const text = textArea(line.text, line.who === 'note' ? '테스트' : '테스트 중입니다', (value) => {
         line.text = value;
         saveLater(key);
       }, Math.max(2, line.text.split('\n').length + 1));
