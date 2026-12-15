@@ -82,7 +82,7 @@ const DEFAULTS = {
   calendar: [],                            // 달력 일정 [{ id, date, end, time, title, memo, color, yearly }]
   clicker: { image: null, sound: 'slime' },
   // 홈 환영 칸의 큰 글자: 글자 · 크기(px) · 굵게 · 기울임 · 윤곽선 · 색(blue · white · violet · neon)
-  welcomeTitle: { text: 'WELCOME', size: 92, bold: true, italic: false, outline: true, color: 'blue' },
+  welcomeTitle: { text: 'ALR-IN', size: 92, bold: true, italic: false, outline: true, color: 'blue' },
   // 메뉴 스토리 동그라미 사진 (페이지 이름: 사진 id, 없으면 번개 표시)
   stories: {
     home: null, profile: null, nostalgia: null, diary: null,
