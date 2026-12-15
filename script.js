@@ -2423,8 +2423,8 @@ const MAX_BANNER_MB = 10;
 // 내 배너를 가져간 친구들이 걸 주소 · 공유 링크 주소
 // (GitHub Pages 주소예요. 나중에 도메인을 사면 여기만 새 주소로 바꾸면 돼요)
 // (새 사이트용 GitHub 아이디 kimnahyoung 의 rastabannest 저장소)
-const SITE_URL = 'https://kimnahyoung.github.io/rastabannest/';
-const SITE_HOST = SITE_URL.replace(/^https?:\/\/|\/$/g, '');  // kimnahyoung.github.io/rastabannest
+const SITE_URL = 'https://rastabannest.cloud/';
+const SITE_HOST = SITE_URL.replace(/^https?:\/\/|\/$/g, '');  // rastabannest.cloud
 
 // 배너 그림 올리기: 브라우저가 바로 보여 줄 수 있는 그림은 원본 그대로 (GIF도 계속 움직여요)
 async function uploadBannerImage(file) {
