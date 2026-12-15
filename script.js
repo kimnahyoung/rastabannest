@@ -78,9 +78,11 @@ const DEFAULTS = {
   myBannerText: '테스트 중입니다',  // 내 배너 밑 소개 문구
   banners: [],                             // 홈 아래 링크 배너 [{ id, image(사진 id), link, name }]
   bgm: { tracks: [] },                     // 유튜브 플레이리스트 [{ id, videoId, title, artist }]
-  dday: { left: '', right: '', date: '' }, // 하트 왼쪽·오른쪽 이름, date: 'YYYY-MM-DD' (사귄 날)
+  dday: { left: '', right: '', date: '2025-08-12' }, // 하트 왼쪽·오른쪽 이름, date: 'YYYY-MM-DD' (사귄 날)
   calendar: [],                            // 달력 일정 [{ id, date, end, time, title, memo, color, yearly }]
   clicker: { image: null, sound: 'slime' },
+  // 홈 환영 칸의 큰 글자: 글자 · 크기(px) · 굵게 · 기울임 · 윤곽선 · 색(blue · white · violet · neon)
+  welcomeTitle: { text: 'WELCOME', size: 92, bold: true, italic: false, outline: true, color: 'blue' },
   // 메뉴 스토리 동그라미 사진 (페이지 이름: 사진 id, 없으면 번개 표시)
   stories: {
     home: null, profile: null, nostalgia: null, diary: null,
@@ -1789,6 +1791,112 @@ function showNotice(message) {
 
 
 /* ---------- 5. 자유롭게 쓰는 글 상자 (왼쪽 소개, 환영 인사, 자기소개 한마디) ---------- */
+
+/* 홈 환영 칸의 큰 글자 (WELCOME)
+   꾸미기 모드에서 글자 · 크기 · 굵게 · 기울임 · 윤곽선 · 색을 바꿔요. 바꾸는 대로 바로 보여요. */
+const WT_SIZE = { min: 28, max: 140 };
+const WT_COLORS = [['blue', '파랑', '#9aa1ff'], ['white', '흰색', '#ecebf1'], ['violet', '보라', '#c4a3ff'], ['neon', '네온', '#2ad5ff']];
+
+function welcomeTitleState() {
+  const d = DEFAULTS.welcomeTitle;
+  const w = state.welcomeTitle && typeof state.welcomeTitle === 'object' ? state.welcomeTitle : {};
+  const size = Number(w.size);
+  state.welcomeTitle = {
+    text: typeof w.text === 'string' ? w.text : d.text,
+    size: Number.isFinite(size) ? Math.min(WT_SIZE.max, Math.max(WT_SIZE.min, Math.round(size))) : d.size,
+    bold: typeof w.bold === 'boolean' ? w.bold : d.bold,
+    italic: typeof w.italic === 'boolean' ? w.italic : d.italic,
+    outline: typeof w.outline === 'boolean' ? w.outline : d.outline,
+    color: WT_COLORS.some(([id]) => id === w.color) ? w.color : d.color,
+  };
+  return state.welcomeTitle;
+}
+
+// 큰 글자 모양만 다시 칠해요 (꾸미기 칸은 그대로 두어서 입력 중에 글자가 안 끊겨요)
+function paintWelcomeTitle() {
+  const w = welcomeTitleState();
+  const title = $('welcome-title');
+  title.textContent = w.text;
+  title.style.setProperty('--wt-size', `${w.size}px`);
+  title.style.setProperty('--wt-stroke', `${Math.max(1, Math.round((w.size / 46) * 10) / 10)}px`);
+  title.classList.toggle('is-light', !w.bold);
+  title.classList.toggle('is-italic', w.italic);
+  title.classList.toggle('is-fill', !w.outline);
+  WT_COLORS.forEach(([id]) => title.classList.toggle(`c-${id}`, w.color === id));
+}
+
+function renderWelcomeTitle() {
+  paintWelcomeTitle();
+  const tools = $('welcome-tools');
+  tools.replaceChildren();
+  tools.hidden = !(editing && canWrite());
+  if (tools.hidden) return;
+
+  const w = state.welcomeTitle;
+  const row = (label, ...items) => {
+    const r = el('div', 'wt-row');
+    r.append(el('span', 'wt-label', label), ...items);
+    return r;
+  };
+
+  // 글자
+  const text = textInput(w.text, '큰 글자', (value) => {
+    state.welcomeTitle.text = value;
+    paintWelcomeTitle();
+    saveLater('welcomeTitle');
+  });
+  text.maxLength = 40;
+
+  // 크기
+  const size = el('input', 'wt-size');
+  size.type = 'range';
+  size.min = WT_SIZE.min;
+  size.max = WT_SIZE.max;
+  size.step = 2;
+  size.value = w.size;
+  size.setAttribute('aria-label', '글자 크기');
+  const sizeNum = el('span', 'wt-size-num', `${w.size}px`);
+  size.addEventListener('input', () => {
+    state.welcomeTitle.size = Number(size.value);
+    sizeNum.textContent = `${size.value}px`;
+    paintWelcomeTitle();
+    saveLater('welcomeTitle');
+  });
+
+  // 굵게 · 기울임 · 윤곽선 (누를 때마다 켜고 꺼요)
+  const toggle = (label, prop) => {
+    const b = button(label, 'mini-btn', () => {
+      state.welcomeTitle[prop] = !state.welcomeTitle[prop];
+      b.setAttribute('aria-pressed', String(state.welcomeTitle[prop]));
+      paintWelcomeTitle();
+      saveNow('welcomeTitle');
+    });
+    b.setAttribute('aria-pressed', String(w[prop]));
+    return b;
+  };
+
+  // 색
+  const swatches = WT_COLORS.map(([id, name, hex]) => {
+    const b = button('', 'wt-swatch', () => {
+      state.welcomeTitle.color = id;
+      swatches.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      paintWelcomeTitle();
+      saveNow('welcomeTitle');
+    });
+    b.style.background = hex;
+    b.title = name;
+    b.setAttribute('aria-label', `${name}`);
+    b.setAttribute('aria-pressed', String(w.color === id));
+    return b;
+  });
+
+  tools.append(
+    row('글자', text),
+    row('크기', size, sizeNum),
+    row('모양', toggle('굵게', 'bold'), toggle('기울임', 'italic'), toggle('윤곽선', 'outline')),
+    row('색', ...swatches),
+  );
+}
 
 function renderFreeText(boxId, key, placeholder) {
   const box = $(boxId);
@@ -5108,6 +5216,7 @@ function renderAll() {
   renderInlineText('owner-name', 'ownerName', '이름', 20);
   renderFreeText('side-text', 'side', '나를 자유롭게 소개해요');
   renderProfilePhoto();
+  renderWelcomeTitle();
   renderFreeText('welcome-text', 'welcome', '손님에게 하고 싶은 인사');
   renderNews();
   renderRows('now-rows', 'now', 'list');
