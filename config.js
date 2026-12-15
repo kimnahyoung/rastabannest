@@ -7,7 +7,6 @@
    ⚠ sb_secret_ 로 시작하는 비밀 키는 절대 여기에 적지 마세요.
    ========================================================= */
 
-// ↓ 새 Supabase 프로젝트를 만든 다음, 그 프로젝트의 주소와 공개 키(sb_publishable_…)로 바꿔요.
-//   지금은 아무 데도 연결되지 않는 임시 주소라서, 미리보기에서는 기본 내용만 보여요.
-const SUPABASE_URL = 'https://YOUR-PROJECT-ID.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_YOUR-KEY';
+// Rastabannest 전용 새 Supabase 프로젝트 (원본 미니홈피와 다른 프로젝트예요)
+const SUPABASE_URL = 'https://addundmsxoyqyqjhkwtr.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_2jvOh5yQUHxKCwnwqKKUrg_-LwAugli';
