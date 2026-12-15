@@ -267,16 +267,57 @@
         </section>
       </main>
 
-      <!-- ---------- 메뉴 탭 (세로) ---------- -->
+      <!-- ---------- 메뉴: 인스타 스토리 모양 동그라미 (세로) ----------
+           고른 칸은 동그라미 테두리에 불이 들어와요. 동그라미 사진은 꾸미기 모드에서 올려요. -->
       <nav class="tabs" aria-label="메뉴">
-        <button class="tab" type="button" data-page="home" aria-current="true">홈</button>
-        <button class="tab" type="button" data-page="profile" aria-current="false">프로필</button>
-        <button class="tab" type="button" data-page="nostalgia" aria-current="false">낙뢰천공</button>
-        <button class="tab" type="button" data-page="diary" aria-current="false">다이어리</button>
-        <button class="tab" type="button" data-page="photos" aria-current="false">사진첩</button>
-        <button class="tab" type="button" data-page="board" aria-current="false">게시판</button>
-        <button class="tab" type="button" data-page="guestbook" aria-current="false">방명록</button>
-        <button class="tab" type="button" data-page="calendar" aria-current="false">캘린더</button>
+        <div class="story" data-story="home">
+          <button class="tab" type="button" data-page="home" aria-current="true">
+            <span class="story-ring" aria-hidden="true"><span class="story-pic"></span></span>
+            <span class="story-label">HOME</span>
+          </button>
+        </div>
+        <div class="story" data-story="profile">
+          <button class="tab" type="button" data-page="profile" aria-current="false">
+            <span class="story-ring" aria-hidden="true"><span class="story-pic"></span></span>
+            <span class="story-label">PROFILE</span>
+          </button>
+        </div>
+        <div class="story" data-story="nostalgia">
+          <button class="tab" type="button" data-page="nostalgia" aria-current="false">
+            <span class="story-ring" aria-hidden="true"><span class="story-pic"></span></span>
+            <span class="story-label">ALR-IN</span>
+          </button>
+        </div>
+        <div class="story" data-story="diary">
+          <button class="tab" type="button" data-page="diary" aria-current="false">
+            <span class="story-ring" aria-hidden="true"><span class="story-pic"></span></span>
+            <span class="story-label">DIARY</span>
+          </button>
+        </div>
+        <div class="story" data-story="photos">
+          <button class="tab" type="button" data-page="photos" aria-current="false">
+            <span class="story-ring" aria-hidden="true"><span class="story-pic"></span></span>
+            <span class="story-label">ALBUM</span>
+          </button>
+        </div>
+        <div class="story" data-story="board">
+          <button class="tab" type="button" data-page="board" aria-current="false">
+            <span class="story-ring" aria-hidden="true"><span class="story-pic"></span></span>
+            <span class="story-label">BOARD</span>
+          </button>
+        </div>
+        <div class="story" data-story="guestbook">
+          <button class="tab" type="button" data-page="guestbook" aria-current="false">
+            <span class="story-ring" aria-hidden="true"><span class="story-pic"></span></span>
+            <span class="story-label">GUESTBOOK</span>
+          </button>
+        </div>
+        <div class="story" data-story="calendar">
+          <button class="tab" type="button" data-page="calendar" aria-current="false">
+            <span class="story-ring" aria-hidden="true"><span class="story-pic"></span></span>
+            <span class="story-label">CALENDAR</span>
+          </button>
+        </div>
       </nav>
     </div>
   </div>

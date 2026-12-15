@@ -81,6 +81,11 @@ const DEFAULTS = {
   dday: { left: '', right: '', date: '' }, // 하트 왼쪽·오른쪽 이름, date: 'YYYY-MM-DD' (사귄 날)
   calendar: [],                            // 달력 일정 [{ id, date, end, time, title, memo, color, yearly }]
   clicker: { image: null, sound: 'slime' },
+  // 메뉴 스토리 동그라미 사진 (페이지 이름: 사진 id, 없으면 번개 표시)
+  stories: {
+    home: null, profile: null, nostalgia: null, diary: null,
+    photos: null, board: null, guestbook: null, calendar: null,
+  },
 };
 // (방명록은 따로 된 표에 저장돼서 여기 없어요)
 
@@ -1497,6 +1502,15 @@ function showPage(name) {
   });
   contentPanel.scrollTop = 0;
   syncAddress();
+
+  // 휴대폰처럼 스토리 줄이 옆으로 넘칠 때: 불 들어온 동그라미가 가운데 오게 옆으로만 밀어요
+  const nav = document.querySelector('.tabs');
+  const story = document.querySelector(`.story[data-story="${name}"]`);
+  if (nav && story && nav.scrollWidth > nav.clientWidth) {
+    const navBox = nav.getBoundingClientRect();
+    const box = story.getBoundingClientRect();
+    nav.scrollTo({ left: nav.scrollLeft + box.left - navBox.left - (nav.clientWidth - box.width) / 2, behavior: 'smooth' });
+  }
 }
 
 // 주소(#board/abc)를 읽어서 어느 페이지의 무엇을 볼지 정해요. 페이지 이름을 돌려줘요 (모르는 주소면 null)
@@ -1578,6 +1592,82 @@ tabs.forEach((tab) => {
     showPage(page);
   });
 });
+
+/* 메뉴 스토리 동그라미: 사진이 있으면 사진, 없으면 번개 표시.
+   꾸미기 모드에서는 + (사진 올리기 · 바꾸기) 와 × (사진 지우기) 단추가 붙어요. */
+async function storyUpload(page, file) {
+  ownerMessage('사진 올리는 중…', { stay: true });
+  let id;
+  try {
+    id = await uploadSmall(file, 240, true);  // 동그라미는 작아서 240px 이면 충분해요 (투명한 배경도 그대로)
+  } catch (error) {
+    ownerMessage(error.message, { stay: true });
+    return;
+  }
+  const old = state.stories[page];
+  state.stories[page] = id;
+  if (await saveNow('stories')) {
+    if (old) Store.removePhoto(old);
+  } else {
+    state.stories[page] = old;
+    Store.removePhoto(id);
+  }
+  renderStories();
+}
+
+async function storyRemove(page) {
+  const old = state.stories[page];
+  if (!old) return;
+  state.stories[page] = null;
+  if (await saveNow('stories')) Store.removePhoto(old);
+  else state.stories[page] = old;
+  renderStories();
+}
+
+function renderStories() {
+  if (!state.stories || typeof state.stories !== 'object') state.stories = structuredClone(DEFAULTS.stories);
+  document.querySelectorAll('.story').forEach((story) => {
+    const page = story.dataset.story;
+    const id = typeof state.stories[page] === 'string' && state.stories[page] ? state.stories[page] : null;
+    const pic = story.querySelector('.story-pic');
+    if (id) {
+      if (pic.dataset.id !== id) {
+        const img = el('img');
+        img.alt = '';
+        img.draggable = false;
+        Store.photoURL(id).then((url) => { img.src = url; });
+        pic.replaceChildren(img);
+      }
+    } else {
+      pic.replaceChildren(el('span', 'story-bolt'));
+    }
+    pic.dataset.id = id || '';
+
+    story.querySelectorAll('.story-add, .story-del, .story-file').forEach((b) => b.remove());
+    if (!editing || !canWrite()) return;
+
+    const label = story.querySelector('.story-label').textContent;
+    const fileInput = el('input', 'story-file');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/*';
+    fileInput.hidden = true;
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files[0];
+      fileInput.value = '';
+      if (file) storyUpload(page, file);
+    });
+    const add = button('+', 'story-add', () => fileInput.click());
+    add.setAttribute('aria-label', `${label} 동그라미 사진 ${id ? '바꾸기' : '올리기'}`);
+    add.title = id ? '사진 바꾸기' : '사진 올리기';
+    story.append(fileInput, add);
+    if (id) {
+      const del = confirmButton('×', 'story-del', '정말?', () => storyRemove(page));
+      del.setAttribute('aria-label', `${label} 동그라미 사진 지우기`);
+      del.title = '사진 지우기';
+      story.append(del);
+    }
+  });
+}
 
 
 /* ---------- 4. 주인장 로그인 · 꾸미기 모드 ----------
@@ -5035,6 +5125,7 @@ function renderAll() {
   renderBgm();
   renderDday();
   renderClicker();
+  renderStories();
 }
 
 // 저장된 내용의 모양이 기본 내용과 같은지 확인해요 (망가진 데이터 대비)
