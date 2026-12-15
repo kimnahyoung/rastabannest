@@ -3761,6 +3761,10 @@ body.editing .window-body { height: clamp(520px, calc(100vh - 180px), 740px); }
   }
   .bgm-list { flex: 1 1 auto; min-height: 0; max-height: none; }
 
+  /* 곡이 아무리 많아져도 오른쪽 세 창의 크기(비율)는 그대로예요:
+     목록은 자기 길이만큼 창을 늘리지 않고(contain: size) 남는 칸만 채운 뒤, 넘치면 목록 안에서 스크롤 */
+  body:not(.editing) .bgm-list { contain: size; }
+
   /* 클리커: 자리가 모자라면 그림 칸이 정사각형을 유지한 채 작아져요 */
   .clicker-body { display: flex; flex-direction: column; }
   .clicker-body > * { flex: none; }
@@ -3799,6 +3803,21 @@ body.editing .window-body { height: clamp(520px, calc(100vh - 180px), 740px); }
   .side-stack > .mini-window > .mini-body { flex: 1 1 auto; }
   .dday-body { align-content: center; }
   .bgm-list { max-height: 150px; }
+}
+
+/* 세 창이 한 줄로 나란할 때도 곡 수와 상관없이 창 높이가 그대로 (목록은 남는 칸을 채우고 스크롤) */
+@media (min-width: 821px) and (max-width: 1200px) {
+  .bgm-body { display: flex; flex-direction: column; }
+  .bgm-body > * { flex: none; }
+  .bgm-body > .bgm-playlist {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .bgm-list { flex: 1 1 auto; min-height: 50px; max-height: none; }
+  body:not(.editing) .bgm-list { contain: size; }
+  body.editing .bgm-list { max-height: 150px; }
 }
 
 /* ---------- 12. 휴대폰처럼 좁은 화면 ---------- */

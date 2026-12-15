@@ -2884,6 +2884,7 @@ async function imageSettingRow({ holder, key, saveKey, label, size, done }) {
     }
   });
 
+  // 지우기 단추는 늘 보여요 (그림이 없을 땐 흐리게 · 눌러도 아무 일 없어요)
   const tools = el('div', 'item-tools my-banner-edit');
   tools.append(button(id ? `${label} 바꾸기` : `${label} 올리기`, 'mini-btn', () => fileInput.click()));
   if (id) {
@@ -2894,6 +2895,11 @@ async function imageSettingRow({ holder, key, saveKey, label, size, done }) {
       else holder[key] = old;
       done();
     }));
+  } else {
+    const none = button('지우기', 'mini-btn danger', () => {});
+    none.disabled = true;
+    none.title = '지울 그림이 없어요';
+    tools.append(none);
   }
 
   info.append(el('p', 'intro-row-title', label), tools, status, fileInput);
