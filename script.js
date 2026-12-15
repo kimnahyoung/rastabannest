@@ -74,6 +74,7 @@ const DEFAULTS = {
     ],
   },
   intro: { image: null, bg: null, text: 'CLICK TO ENTER' },  // 처음 들어올 때 뜨는 인트로 화면 (가운데 그림 · 배경 그림 · 문구)
+  pageBg: null,                            // 홈페이지 전체 배경 그림 (사진 id, 없으면 기본 먹색 바탕)
   myBanner: null,                          // 친구들이 가져가는 내 배너 (사진 id)
   myBannerText: '테스트 중입니다',  // 내 배너 밑 소개 문구
   banners: [],                             // 홈 아래 링크 배너 [{ id, image(사진 id), link, name }]
@@ -2833,16 +2834,10 @@ intro.addEventListener('keydown', (event) => {
   }
 });
 
-// 꾸미기 모드: 홈 맨 아래 "INTRO" 칸에서 가운데 그림 · 배경 그림 · 문구 정하기
-const INTRO_IMAGES = [
-  { key: 'image', label: '가운데 그림', size: 1600 },  // 액자에 담겨 가운데에 떠요
-  { key: 'bg', label: '배경 그림', size: 2400 },       // 화면을 꽉 채워요 (큰 화면에서도 또렷하게 조금 크게)
-];
-let introSettingTurn = 0;  // 그리는 도중에 다시 그리기 시작하면 앞의 것은 그만둬요
-
-// 그림 한 줄: 작은 미리보기 + 올리기 · 바꾸기 · 지우기
-async function introImageRow({ key, label, size }) {
-  const id = state.intro[key];
+// 그림 한 줄: 작은 미리보기 + 올리기 · 바꾸기 · 지우기 (인트로 그림 · 홈페이지 배경 그림이 같이 써요)
+//   holder[key] 에 사진 id 를 넣고 saveKey 로 저장한 뒤 done() 으로 다시 그려요
+async function imageSettingRow({ holder, key, saveKey, label, size, done }) {
+  const id = holder[key];
   const row = el('div', 'my-banner');
   const preview = el('div', 'banner-preview my-banner-img intro-preview');
   const info = el('div', 'my-banner-info');
@@ -2877,13 +2872,13 @@ async function introImageRow({ key, label, size }) {
       status.textContent = error.message;
       return;
     }
-    const old = state.intro[key];
-    state.intro[key] = image;
-    if (await saveNow('intro')) {
+    const old = holder[key];
+    holder[key] = image;
+    if (await saveNow(saveKey)) {
       if (old) Store.removePhoto(old);
-      renderIntroSetting();
+      done();
     } else {
-      state.intro[key] = old;
+      holder[key] = old;
       Store.removePhoto(image);
       status.textContent = '저장하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.';
     }
@@ -2893,17 +2888,24 @@ async function introImageRow({ key, label, size }) {
   tools.append(button(id ? `${label} 바꾸기` : `${label} 올리기`, 'mini-btn', () => fileInput.click()));
   if (id) {
     tools.append(confirmButton('지우기', 'mini-btn danger', '정말 지울까요?', async () => {
-      const old = state.intro[key];
-      state.intro[key] = null;
-      if (await saveNow('intro')) Store.removePhoto(old);
-      else state.intro[key] = old;
-      renderIntroSetting();
+      const old = holder[key];
+      holder[key] = null;
+      if (await saveNow(saveKey)) Store.removePhoto(old);
+      else holder[key] = old;
+      done();
     }));
   }
 
   info.append(el('p', 'intro-row-title', label), tools, status, fileInput);
   return row;
 }
+
+// 꾸미기 모드: 홈 맨 아래 "INTRO" 칸에서 가운데 그림 · 인트로 배경 그림 · 문구 정하기
+const INTRO_IMAGES = [
+  { key: 'image', label: '가운데 그림', size: 1600 },     // 액자에 담겨 가운데에 떠요
+  { key: 'bg', label: '인트로 배경 그림', size: 2400 },  // 인트로 화면을 꽉 채워요 (큰 화면에서도 또렷하게 조금 크게)
+];
+let introSettingTurn = 0;  // 그리는 도중에 다시 그리기 시작하면 앞의 것은 그만둬요
 
 async function renderIntroSetting() {
   const sec = $('intro-setting');
@@ -2915,7 +2917,9 @@ async function renderIntroSetting() {
     return;
   }
 
-  const rows = await Promise.all(INTRO_IMAGES.map(introImageRow));
+  const rows = await Promise.all(INTRO_IMAGES.map((item) => imageSettingRow({
+    ...item, holder: state.intro, saveKey: 'intro', done: renderIntroSetting,
+  })));
   if (turn !== introSettingTurn || !editing) return;  // 그 사이에 바뀌었으면 그만
 
   const has = !!(state.intro.image || state.intro.bg);
@@ -2935,9 +2939,54 @@ async function renderIntroSetting() {
     tools,
     el('p', 'banner-tip', has
       ? `주소창에 ${SITE_HOST} 만 치고 들어오면 이 화면이 먼저 떠요. 누르면 홈으로 들어가면서 BGM 이 켜져요.`
-      : '가운데 그림이나 배경 그림을 올리면, 처음 들어올 때 이 화면이 먼저 뜨고 누르면 홈으로 들어가면서 BGM 이 켜져요. 움직이는 GIF도 돼요.'),
+      : '가운데 그림이나 인트로 배경 그림을 올리면, 처음 들어올 때 이 화면이 먼저 뜨고 누르면 홈으로 들어가면서 BGM 이 켜져요. 움직이는 GIF도 돼요.'),
   );
   box.replaceChildren(...rows, foot);
+}
+
+// 홈페이지 전체 배경 그림: 화면 뒤에 꽉 차게 깔려서 창 사이 틈과 바깥으로 보여요 (스크롤해도 그대로)
+let pageBgTurn = 0;
+
+async function applyPageBg() {
+  const turn = ++pageBgTurn;
+  const id = state.pageBg;
+  const url = id ? await Store.photoURL(id) : '';
+  if (turn !== pageBgTurn) return;  // 그 사이에 또 바뀌었으면 그만
+  const box = $('page-bg');
+  box.replaceChildren();
+  if (url) {
+    const img = el('img', 'page-bg-img');
+    img.src = url;
+    img.alt = '';
+    img.draggable = false;
+    box.append(img);
+  }
+  document.body.classList.toggle('has-page-bg', !!url);
+}
+
+// 꾸미기 모드: 홈 맨 아래 "BACKGROUND" 칸
+let pageBgSettingTurn = 0;
+
+async function renderPageBgSetting() {
+  const sec = $('page-bg-setting');
+  const box = $('page-bg-edit');
+  const turn = ++pageBgSettingTurn;
+  sec.hidden = !editing;
+  if (!editing) {
+    box.replaceChildren();
+    return;
+  }
+  const row = await imageSettingRow({
+    holder: state, key: 'pageBg', saveKey: 'pageBg', label: '배경 그림', size: 2400,
+    done: () => {
+      renderPageBgSetting();
+      applyPageBg();
+    },
+  });
+  if (turn !== pageBgSettingTurn || !editing) return;
+  box.replaceChildren(row, el('p', 'banner-tip', state.pageBg
+    ? '올린 그림이 홈페이지 전체 뒤에 꽉 차게 깔려요. 지우면 기본 먹색 바탕으로 돌아가요.'
+    : '그림을 올리면 홈페이지 전체 뒤에 꽉 차게 깔려요 (창 사이 틈과 바깥으로 보여요). 움직이는 GIF도 돼요.'));
 }
 
 // 사진 크게 보기
@@ -5333,6 +5382,7 @@ function renderAll() {
   renderGallery();
   renderMyBanner();
   renderIntroSetting();
+  renderPageBgSetting();
   renderBanners();
   renderBoard();
   renderGuestbook();
@@ -5387,7 +5437,10 @@ async function init() {
   normalizeCalendar();
   state.guestbook = [];
 
-  // 주소 뒤에 # 없이 들어왔으면 인트로부터 (가운데 그림 · 배경 그림이 둘 다 없으면 바로 홈)
+  // 홈페이지 전체 배경 그림
+  applyPageBg();
+
+  // 주소 뒤에 # 없이 들어왔으면 인트로부터 (가운데 그림 · 인트로 배경 그림이 둘 다 없으면 바로 홈)
   if (introOpen) openIntro();
 
   // 주소 끝에 #board 나 #board/글번호 처럼 붙어 있으면 그 페이지(그 글·사진·일기)부터 열어요

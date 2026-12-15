@@ -41,6 +41,9 @@
 </head>
 <body>
 
+<!-- 홈페이지 전체 배경 그림 (꾸미기 모드 → 홈 맨 아래 "BACKGROUND"에서 정해요. 없으면 기본 먹색 바탕 + 번개 줄기) -->
+<div class="page-bg" id="page-bg" aria-hidden="true"></div>
+
 <!--
   이 파일은 홈페이지의 "뼈대"예요.
   글·사진·게시판 내용은 여기에 적지 않아요.
@@ -173,6 +176,12 @@
           <div class="banner-sec" id="intro-setting" hidden>
             <h3 class="sec-title">INTRO (처음 화면)</h3>
             <div class="intro-edit" id="intro-edit"></div>
+          </div>
+
+          <!-- 홈페이지 전체 배경 그림 설정 (꾸미기 모드에서만 보여요) -->
+          <div class="banner-sec" id="page-bg-setting" hidden>
+            <h3 class="sec-title">BACKGROUND (홈페이지 배경)</h3>
+            <div class="intro-edit" id="page-bg-edit"></div>
           </div>
         </section>
 
