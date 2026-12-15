@@ -736,7 +736,7 @@ function textIcon(text, className = '') {
 
 // 바탕이 어두워서 밝고 또렷한 색만 골랐어요
 const TEXT_COLORS = [
-  ['보라', '#c4a3ff'], ['진한 보라', '#a06bff'], ['형광 파랑', '#1fc2ff'], ['파랑', '#8b93ff'],
+  ['보라', '#c4a3ff'], ['진한 보라', '#a06bff'], ['형광 파랑', '#2ad5ff'], ['파랑', '#8b93ff'],
   ['분홍', '#f2a3c8'], ['빨강', '#ff6f61'], ['주황', '#f2bf85'], ['초록', '#93d6a8'],
   ['회색', '#8f8d99'], ['기본 글자색', '#ecebf1'],
 ];
@@ -4699,9 +4699,9 @@ $('cal-today').addEventListener('click', () => {
    그래서 누를 때마다 조금씩 다르게 들려요. */
 
 const CLICKER_SOUNDS = [
-  { id: 'slime', name: '슬라임', bits: ['●', '○', '◦'], colors: ['#1fc2ff', '#8f4dff', '#8fe3ff'] },
+  { id: 'slime', name: '슬라임', bits: ['●', '○', '◦'], colors: ['#2ad5ff', '#8f4dff', '#a3f0ff'] },
   { id: 'butter', name: '버터슬라임', bits: ['●', '◆'], colors: ['#ecebf1', '#c4a3ff', '#9aa1ff'] },
-  { id: 'wax', name: '왁뿌볼', bits: ['■', '▪', '▴'], colors: ['#2333ff', '#8f4dff', '#1fc2ff', '#ecebf1'] },
+  { id: 'wax', name: '왁뿌볼', bits: ['■', '▪', '▴'], colors: ['#2333ff', '#8f4dff', '#2ad5ff', '#ecebf1'] },
 ];
 
 // 누를 때 그림이 움직이는 모양 (아래쪽을 바닥 삼아 찌그러져요)
