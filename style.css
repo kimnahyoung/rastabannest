@@ -774,14 +774,14 @@ a { color: var(--blue-light); }
   transform: skewX(-30deg);
 }
 
-/* 주인장 이름: 낙뢰천공 캐릭터 이름(.ns-name)과 같은 글꼴 · 굵기, 포스터처럼 크게 */
+/* 주인장 이름: 묵직하고 끝이 날카로운 고딕체 (Black Han Sans), 포스터처럼 크게 */
 .owner-name {
   margin: 0;
-  font-family: var(--font-display);
-  font-weight: 900;
+  font-family: 'Black Han Sans', var(--font-ui);
+  font-weight: 400;  /* 이 글꼴은 원래 아주 굵어요 */
   font-size: 46px;
-  line-height: 0.95;
-  letter-spacing: -0.02em;
+  line-height: 1;
+  letter-spacing: -0.01em;
   color: var(--text);
   overflow-wrap: anywhere;
 }
