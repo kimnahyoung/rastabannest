@@ -774,14 +774,14 @@ a { color: var(--blue-light); }
   transform: skewX(-30deg);
 }
 
-/* 주인장 이름: 묵직하고 끝이 날카로운 고딕체 (Black Han Sans), 포스터처럼 크게 */
+/* 주인장 이름: 굵은 고딕체 (프리텐다드), 포스터처럼 크게 */
 .owner-name {
   margin: 0;
-  font-family: 'Black Han Sans', var(--font-ui);
-  font-weight: 400;  /* 이 글꼴은 원래 아주 굵어요 */
+  font-family: 'Pretendard', var(--font-ui);
+  font-weight: 900;
   font-size: 46px;
   line-height: 1;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.04em;
   color: var(--text);
   overflow-wrap: anywhere;
 }
