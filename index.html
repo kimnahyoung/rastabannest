@@ -25,15 +25,16 @@
   <meta property="og:image:height" content="600">
   <meta name="twitter:card" content="summary">
 
-  <!-- 글꼴을 인터넷(구글 폰트)에서 불러와요
+  <!-- 글꼴을 인터넷에서 불러와요
        Playfair Display 영화 포스터 같은 큰 영어 제목 (우아한 고대비 명조)
-       Noto Serif KR    본문 (세련된 명조)
+       Pretendard       본문 · 한글 제목 (깔끔한 고딕) — 화면에 쓰인 글자 조각만 받아요
        Jost             버튼·날짜·작은 대문자 라벨 (자간을 넓게)
        IBM Plex Sans KR 버튼 속 한글
        Pinyon Script    만년필 필기체 (영어 대사 · 장식) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=Jost:wght@400;500;600&family=Noto+Serif+KR:wght@400;700;900&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400;1,700;1,900&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=Jost:wght@400;500;600&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400;1,700;1,900&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css">
   <!-- 주인장 이름(블프)용 픽셀 글꼴 갈무리11 굵게 (무료 OFL) -->
   <link rel="preload" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/Galmuri11-Bold.woff2" as="font" type="font/woff2" crossorigin>
 
@@ -134,13 +135,13 @@
               <button class="link-btn" type="button" data-go="photos">+ 사진첩 구경</button>
             </p>
           </div>
-          <span class="stamp">ARL-IN</span>
+          <span class="stamp">ALR-IN</span>
         </header>
 
         <!-- 홈 -->
         <section class="page is-active" id="page-home">
           <div class="box welcome">
-            <h2 class="welcome-title" id="welcome-title">ARL-IN</h2>
+            <h2 class="welcome-title" id="welcome-title">ALR-IN</h2>
             <!-- 꾸미기 모드: 위 큰 글자의 글자 · 크기 · 굵게 · 기울임 · 윤곽선 · 색 -->
             <div class="welcome-tools" id="welcome-tools" hidden></div>
             <div class="free-text" id="welcome-text"></div>
@@ -186,9 +187,9 @@
           </div>
         </section>
 
-        <!-- 낙뢰천공 (…/#ARL-IN): 캐릭터 두 명 · 서사 타임라인 · 소중한 물건 · 대화 (꾸미기 모드에서 모두 고칠 수 있어요) -->
+        <!-- 낙뢰천공 (…/#ALR-IN): 캐릭터 두 명 · 서사 타임라인 · 소중한 물건 · 대화 (꾸미기 모드에서 모두 고칠 수 있어요) -->
         <section class="page" id="page-nostalgia">
-          <h2 class="sec-title">ARL-IN</h2>
+          <h2 class="sec-title">ALR-IN</h2>
           <p class="empty" id="ns-empty" hidden>아직 준비 중이에요.</p>
           <div class="ns-chars" id="ns-chars"></div>
 
@@ -289,7 +290,7 @@
         <div class="story" data-story="nostalgia">
           <button class="tab" type="button" data-page="nostalgia" aria-current="false">
             <span class="story-ring" aria-hidden="true"><span class="story-pic"></span></span>
-            <span class="story-label">ARL-IN</span>
+            <span class="story-label">ALR-IN</span>
           </button>
         </div>
         <div class="story" data-story="diary">

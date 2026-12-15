@@ -43,10 +43,10 @@
   --dither: transparent;
 
   /* 글꼴 */
-  --font-body: 'Noto Serif KR', serif;                                  /* 본문: 명조 */
-  --font-display: 'Playfair Display', 'Noto Serif KR', serif;            /* 큰 제목: 굵은 명조 */
+  --font-body: 'Pretendard', 'Malgun Gothic', sans-serif;               /* 본문: 프리텐다드 */
+  --font-display: 'Playfair Display', 'Pretendard', serif;              /* 큰 제목: 굵은 명조 (한글은 프리텐다드) */
   --font-ui: 'Jost', 'IBM Plex Sans KR', 'Malgun Gothic', sans-serif;   /* 버튼 · 날짜 · 작은 이름표 */
-  --font-pen: 'Pinyon Script', 'Noto Serif KR', cursive;                /* 만년필 필기체 (영어) */
+  --font-pen: 'Pinyon Script', 'Pretendard', cursive;                /* 만년필 필기체 (영어) */
 
   /* 번개 모양 (아이콘을 칠할 때 써요) */
   --bolt: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 16'%3E%3Cpath d='M6 0L1 9h4l-2 7 8-10H7l3-6z'/%3E%3C/svg%3E");
@@ -1741,7 +1741,7 @@ button.ns-photo { cursor: zoom-in; }
   word-break: break-word;
 }
 
-/* 한글이 들어간 대사는 자기소개 · 게시물 제목과 같은 명조로 (손글씨체는 영어 필기체와 분위기가 달라서) */
+/* 한글이 들어간 대사는 자기소개 · 게시물 제목과 같은 본문 글꼴로 (손글씨체는 영어 필기체와 분위기가 달라서) */
 .ns-quote.is-hangul {
   font-family: var(--font-body);
   font-size: 15px;

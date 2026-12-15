@@ -82,7 +82,7 @@ const DEFAULTS = {
   calendar: [],                            // 달력 일정 [{ id, date, end, time, title, memo, color, yearly }]
   clicker: { image: null, sound: 'slime' },
   // 홈 환영 칸의 큰 글자: 글자 · 크기(px) · 굵게 · 기울임 · 윤곽선 · 색(blue · white · violet · neon)
-  welcomeTitle: { text: 'ARL-IN', size: 92, bold: true, italic: false, outline: true, color: 'blue' },
+  welcomeTitle: { text: 'ALR-IN', size: 92, bold: true, italic: false, outline: true, color: 'blue' },
   // 메뉴 스토리 동그라미 사진 (페이지 이름: 사진 id, 없으면 번개 표시)
   stories: {
     home: null, profile: null, nostalgia: null, diary: null,
@@ -483,9 +483,9 @@ const HtmlBlock = (() => {
     + '<meta name="viewport" content="width=device-width, initial-scale=1">'
     + '<meta name="referrer" content="no-referrer">'
     + '<base target="_blank">'
-    + '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;700&display=swap">'
+    + '<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css">'
     + '<style>html,body{margin:0;background:transparent}'
-    + 'body{display:flow-root;font-family:"Noto Serif KR",serif;font-size:13px;line-height:1.85;color:#ecebf1;word-break:break-word}'
+    + 'body{display:flow-root;font-family:Pretendard,"Malgun Gothic",sans-serif;font-size:13px;line-height:1.85;color:#ecebf1;word-break:break-word}'
     + 'img{max-width:100%}</style></head><body>';
   const TAIL = '<script>(function(){var last=0;function send(){var b=document.body;if(!b)return;'
     + 'var h=Math.max(b.scrollHeight,b.getBoundingClientRect().bottom+(parseFloat(getComputedStyle(b).marginBottom)||0));'
@@ -1454,13 +1454,13 @@ const contentPanel = document.querySelector('.content-panel');
 
 // 창 위 주소창에 보이는 이름
 const ADDRESS = {
-  home: 'home', profile: 'profile', nostalgia: 'ARL-IN', diary: 'diary',
+  home: 'home', profile: 'profile', nostalgia: 'ALR-IN', diary: 'diary',
   photos: 'album', board: 'board', guestbook: 'guestbook', calendar: 'calendar',
 };
 
-// 주소는 대문자·소문자를 가리지 않아요 (#arl-in 으로 와도 낙뢰천공 페이지가 열리고, 주소는 #ARL-IN 으로 고쳐져요)
+// 주소는 대문자·소문자를 가리지 않아요 (#alr-in 으로 와도 낙뢰천공 페이지가 열리고, 주소는 #ALR-IN 으로 고쳐져요)
 const PAGE_OF = Object.fromEntries(Object.entries(ADDRESS).map(([page, name]) => [name.toLowerCase(), page]));
-PAGE_OF['alr-in'] = 'nostalgia';  // 예전 주소 #ALR-IN 으로 와도 낙뢰천공이 열리고 #ARL-IN 으로 고쳐져요
+PAGE_OF['arl-in'] = 'nostalgia';  // 잠깐 쓰였던 주소 #ARL-IN 으로 와도 낙뢰천공이 열리고 #ALR-IN 으로 고쳐져요
 
 /* 글·사진·일기마다 고유 주소가 있어요 (공유하거나 새 탭으로 열 수 있게)
      …/#board/글번호   게시판 글 하나
@@ -3039,7 +3039,7 @@ $('diary-new').addEventListener('click', () => {
 });
 
 
-/* ---------- 10-1. 낙뢰천공 (…/#ARL-IN) ----------
+/* ---------- 10-1. 낙뢰천공 (…/#ALR-IN) ----------
    캐릭터 두 명의 카드, 서사 타임라인, 소중한 물건, 둘이 나누는 대화(말풍선).
    손님에게는 예쁘게 보여 주고, 꾸미기 모드에서는 전부 고치고 · 더하고 · 지울 수 있어요.
    캐릭터 1(왼쪽)은 보라, 캐릭터 2(오른쪽)는 형광 파랑이에요. (디데이 하트처럼) */
@@ -3231,7 +3231,7 @@ function nsCharCard(c, i) {
   if (c.name.trim()) card.append(el('h3', 'ns-name', c.name));
   if (c.title.trim()) card.append(el('p', 'ns-title', c.title));
   if (c.info.trim()) card.append(el('p', 'ns-info', c.info));
-  // 대사: 영어만 있으면 만년필 필기체, 한글이 들어 있으면 자기소개와 같은 명조로 (is-hangul)
+  // 대사: 영어만 있으면 만년필 필기체, 한글이 들어 있으면 자기소개와 같은 본문 글꼴로 (is-hangul)
   if (c.quote.trim()) card.append(el('p', HANGUL.test(c.quote) ? 'ns-quote is-hangul' : 'ns-quote', c.quote.trim()));
   if (c.desc.trim()) card.append(el('p', 'ns-desc', c.desc.trim()));
   if (c.keywords.length) {
