@@ -774,14 +774,22 @@ a { color: var(--blue-light); }
   transform: skewX(-30deg);
 }
 
-/* 주인장 이름: 굵은 고딕체 (프리텐다드), 포스터처럼 크게 */
+/* 주인장 이름: 픽셀 글꼴 갈무리11 굵게
+   12px 의 배수(48 · 36)일 때 점이 가장 또렷해요 */
+@font-face {
+  font-family: 'Galmuri11';
+  font-weight: 700;
+  font-display: swap;
+  src: url('https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/Galmuri11-Bold.woff2') format('woff2');
+}
+
 .owner-name {
   margin: 0;
-  font-family: 'Pretendard', var(--font-ui);
-  font-weight: 900;
-  font-size: 46px;
+  font-family: 'Galmuri11', var(--font-ui);
+  font-weight: 700;
+  font-size: 48px;
   line-height: 1;
-  letter-spacing: -0.04em;
+  letter-spacing: 0;
   color: var(--text);
   overflow-wrap: anywhere;
 }
@@ -3803,7 +3811,7 @@ body.editing .window-body { height: clamp(520px, calc(100vh - 180px), 740px); }
     grid-row: 2 / span 2;
   }
 
-  .owner-name { font-size: 38px; }
+  .owner-name { font-size: 36px; }
 
   /* 휴대폰: 파란 제목줄도 칸 가장자리까지 */
   .content-panel { padding: 0 16px 16px; }
