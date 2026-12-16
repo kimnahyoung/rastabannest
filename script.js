@@ -31,8 +31,8 @@ const DEFAULTS = {
   // 낙뢰천공: 캐릭터 두 명, 서사 타임라인, 소중한 물건, 대화
   // (주인장이 직접 채울 때까지 모양을 볼 수 있게 "테스트" 문구로 채워 뒀어요)
   nsChars: [
-    { id: 'ch-1', photo: null, name: '알베라 라스타반', title: '테스트', info: '테스트', quote: '테스트 중입니다', desc: '테스트 중입니다', keywords: ['테스트', '테스트'] },
-    { id: 'ch-2', photo: null, name: '인드라', title: '테스트', info: '테스트', quote: '테스트 중입니다', desc: '테스트 중입니다', keywords: ['테스트', '테스트'] },
+    { id: 'ch-1', photo: null, name: '알베라 라스타반', title: '테스트', info: '테스트', quote: '테스트 중입니다', desc: '테스트 중입니다', keywords: ['테스트', '테스트'], lines: [] },
+    { id: 'ch-2', photo: null, name: '인드라', title: '테스트', info: '테스트', quote: '테스트 중입니다', desc: '테스트 중입니다', keywords: ['테스트', '테스트'], lines: [] },
   ],
   // { id, label, title, body }
   nsTimeline: [
@@ -3148,6 +3148,8 @@ function normalizeNostalgia() {
       id: str(c.id) || `ch-${i + 1}`, photo: pic(c.photo),
       name: str(c.name), title: str(c.title), info: str(c.info), quote: str(c.quote), desc: str(c.desc),
       keywords: Array.isArray(c.keywords) ? c.keywords.filter((k) => typeof k === 'string' && k.trim()) : [],
+      // 한마디: 캐릭터 사진(사진이 없으면 [말 걸기])을 누를 때마다 이 중 하나가 무작위로 말풍선에 나와요
+      lines: Array.isArray(c.lines) ? c.lines.filter((l) => typeof l === 'string' && l.trim()).map((l) => l.trim()) : [],
     };
   });
   state.nsTimeline = objects(state.nsTimeline).map((t) => ({
@@ -3165,7 +3167,7 @@ function normalizeNostalgia() {
 // 이름을 아직 안 적었으면 "캐릭터 1"
 const nsName = (i) => state.nsChars[i].name.trim() || `캐릭터 ${i + 1}`;
 const nsHasChar = (c) => Boolean(c.photo || c.name.trim() || c.title.trim() || c.info.trim()
-  || c.quote.trim() || c.desc.trim() || c.keywords.length);
+  || c.quote.trim() || c.desc.trim() || c.keywords.length || c.lines.length);
 
 // 저장소 사진을 넣은 <img> (주소는 바로 나와요)
 function nsImage(id, alt, className) {
@@ -3318,7 +3320,8 @@ const HANGUL = /[ㄱ-ㆎ가-힣]/;  // 한글 글자(자모 포함)가 하나라
 
 function nsCharCard(c, i) {
   const card = el('article', `ns-char ns-c${i}`);
-  if (c.photo) card.append(nsZoomPic(c.photo, nsName(i), 'ns-photo'));
+  // 사진: 한마디가 있으면 누를 때마다 사진 위에 말풍선이 떠요 (한마디가 없으면 예전처럼 누르면 크게 보기)
+  if (c.photo) card.append(c.lines.length ? nsQuipPic(c, i) : nsZoomPic(c.photo, nsName(i), 'ns-photo'));
   if (c.name.trim()) card.append(el('h3', 'ns-name', c.name));
   if (c.title.trim()) card.append(el('p', 'ns-title', c.title));
   if (c.info.trim()) card.append(el('p', 'ns-info', c.info));
@@ -3330,7 +3333,69 @@ function nsCharCard(c, i) {
     c.keywords.forEach((k) => list.append(el('li', '', k.trim())));
     card.append(list);
   }
+  // 사진이 없을 때만 [말 걸기] 단추로 말풍선을 띄워요
+  if (c.lines.length && !c.photo) card.append(nsLineTalk(c));
   return card;
+}
+
+// 한마디 말풍선 + 누를 때마다 한마디를 무작위로 골라 띄우는 함수 (방금 나온 말은 바로 다시 안 나와요)
+function nsQuipBubble(c) {
+  const bubble = el('p', 'ns-quip-bubble');
+  bubble.hidden = true;
+  bubble.setAttribute('aria-live', 'polite');
+  let last = -1;
+  const say = () => {
+    const count = c.lines.length;
+    let n = Math.floor(Math.random() * (count - (last >= 0 && count > 1 ? 1 : 0)));
+    if (last >= 0 && count > 1 && n >= last) n += 1;
+    last = n;
+    bubble.textContent = c.lines[n];
+    bubble.hidden = false;
+    bubble.classList.remove('is-pop');
+    void bubble.offsetWidth;  // 다시 누를 때도 톡 튀어나오게
+    bubble.classList.add('is-pop');
+  };
+  return { bubble, say };
+}
+
+// 말풍선 모양 작은 그림 (사진 귀퉁이 표시 · [말 걸기] 단추)
+function quipIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('width', '12');
+  svg.setAttribute('height', '12');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', 'M1 2h14v9H7l-4 3.5V11H1z');
+  path.setAttribute('fill', 'currentColor');
+  svg.append(path);
+  return svg;
+}
+
+// 캐릭터 사진을 누르면 사진 위에 한마디 말풍선이 떠요 (사진 오른쪽 아래 작은 말풍선 표시 = 눌러 보라는 뜻)
+function nsQuipPic(c, i) {
+  const wrap = el('div', 'ns-quip-pic');
+  const { bubble, say } = nsQuipBubble(c);
+  const pic = button('', 'ns-photo is-talk', say);
+  pic.setAttribute('aria-label', `${nsName(i)}에게 말 걸기`);
+  pic.title = '눌러서 말 걸기';
+  pic.append(nsImage(c.photo, nsName(i)));
+  const badge = el('span', 'ns-quip-badge');
+  badge.setAttribute('aria-hidden', 'true');
+  badge.append(quipIcon());
+  wrap.append(pic, badge, bubble);
+  return wrap;
+}
+
+// 사진이 없는 캐릭터: [말 걸기]를 누르면 단추 아래에 말풍선이 떠요
+function nsLineTalk(c) {
+  const box = el('div', 'ns-quip');  // 대화 줄(.ns-line)과 이름이 겹치지 않게
+  const { bubble, say } = nsQuipBubble(c);
+  const talk = button('', 'mini-btn ns-quip-btn', say);
+  talk.append(quipIcon(), el('span', '', '말 걸기'));
+  box.append(talk, bubble);
+  return box;
 }
 
 function nsCharEditor(c, i) {
@@ -3356,6 +3421,11 @@ function nsCharEditor(c, i) {
     nsArea(c, 'quote', key, '대사', '테스트 중입니다', 2),
     nsArea(c, 'desc', key, '설정', '테스트 중입니다', 4),
     field('키워드 (쉼표 , 로 나눠 적어요)', keywords),
+    field('한마디 (한 줄에 하나씩 · 손님이 캐릭터 사진을 누르면 사진 위 말풍선에 무작위로 하나씩 나와요)', textArea(
+      c.lines.join('\n'), '테스트', (value) => {
+        c.lines = value.split('\n').map((l) => l.trim()).filter(Boolean);
+        saveLater(key);
+      }, 3)),
   );
   return box;
 }

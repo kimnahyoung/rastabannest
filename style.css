@@ -1741,6 +1741,106 @@ button.ns-photo { cursor: zoom-in; }
 }
 
 .ns-photo.is-small { width: 72px; }
+
+/* ---------- 캐릭터 한마디: 사진(또는 [말 걸기])을 누르면 말풍선 ----------
+   말풍선은 아래 대화(DIALOGUE) 말풍선과 같은 색이에요 (알베라는 보라, 인드라는 네온 파랑) */
+.ns-quip-pic {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+button.ns-photo.is-talk { cursor: pointer; }
+
+.ns-quip-bubble {
+  position: relative;
+  max-width: 100%;
+  margin: 0;
+  padding: 6px 12px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ns-say-fg, var(--text));
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--ns-say-bg, var(--blue));
+}
+
+/* 꼬리: 위쪽 가운데 (단추 쪽을 가리켜요) */
+.ns-quip-bubble::before {
+  content: '';
+  position: absolute;
+  left: calc(50% - 5px);
+  top: -7px;
+  width: 10px;
+  height: 7px;
+  background: inherit;
+  clip-path: polygon(0 100%, 100% 100%, 50% 0);
+}
+
+.ns-quip-bubble[hidden] { display: none; }
+.ns-quip-bubble.is-pop { animation: ns-quip-pop 0.22s ease-out; }
+
+/* 사진 위에 뜨는 말풍선 (꼬리는 아래, 사진 쪽을 가리켜요. 카드 테두리 위로 넘어가도 괜찮아요) */
+.ns-quip-pic .ns-quip-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 9px);
+  z-index: 2;
+  width: max-content;
+  max-width: min(240px, 80vw);  /* 긴 한마디는 두세 줄로 접혀요 */
+  text-align: center;
+  translate: -50% 0;
+  pointer-events: none;  /* 말풍선 위를 눌러도 사진을 누른 것처럼 다음 한마디가 나와요 */
+}
+
+.ns-quip-pic .ns-quip-bubble::before {
+  top: auto;
+  bottom: -7px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* 사진 오른쪽 아래 작은 말풍선 표시: 눌러 보라는 뜻 */
+.ns-quip-badge {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: var(--ns-say-fg, var(--text));
+  background: var(--ns-main, var(--blue));
+  box-shadow: 0 0 0 2px var(--card);
+  pointer-events: none;
+}
+
+.ns-quip-badge svg { display: block; }
+
+/* 사진이 없는 캐릭터: [말 걸기] 단추 + 아래 말풍선 */
+.ns-quip {  /* 대화 줄(.ns-line)과 다른 이름이에요 */
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.ns-quip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ns-deep, var(--text));
+}
+
+.ns-quip-btn svg { display: block; color: var(--ns-main, var(--blue)); }
+
+@keyframes ns-quip-pop {
+  from { transform: translateY(4px) scale(0.9); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-quip-bubble.is-pop { animation: none; }
+}
 .ns-photo.is-item img { object-fit: contain; }
 
 .ns-photo-empty {
