@@ -3339,12 +3339,21 @@ function nsCharCard(c, i) {
 }
 
 // 한마디 말풍선 + 누를 때마다 한마디를 무작위로 골라 띄우는 함수 (방금 나온 말은 바로 다시 안 나와요)
+// 말풍선은 10초 뒤에 스르르 사라져요 (다시 누르면 그때부터 10초)
+const QUIP_SHOW_MS = 10000;
+const QUIP_FADE_MS = 400;
+
 function nsQuipBubble(c) {
   const bubble = el('p', 'ns-quip-bubble');
   bubble.hidden = true;
   bubble.setAttribute('aria-live', 'polite');
   let last = -1;
+  let hideTimer = null;
+  let fadeTimer = null;
   const say = () => {
+    clearTimeout(hideTimer);
+    clearTimeout(fadeTimer);
+    bubble.classList.remove('is-leaving');
     const count = c.lines.length;
     let n = Math.floor(Math.random() * (count - (last >= 0 && count > 1 ? 1 : 0)));
     if (last >= 0 && count > 1 && n >= last) n += 1;
@@ -3354,6 +3363,13 @@ function nsQuipBubble(c) {
     bubble.classList.remove('is-pop');
     void bubble.offsetWidth;  // 다시 누를 때도 톡 튀어나오게
     bubble.classList.add('is-pop');
+    hideTimer = setTimeout(() => {
+      bubble.classList.add('is-leaving');  // 흐려지면서
+      fadeTimer = setTimeout(() => {
+        bubble.hidden = true;               // 사라져요
+        bubble.classList.remove('is-leaving', 'is-pop');
+      }, QUIP_FADE_MS);
+    }, QUIP_SHOW_MS);
   };
   return { bubble, say };
 }

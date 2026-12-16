@@ -1780,6 +1780,12 @@ button.ns-photo.is-talk { cursor: pointer; }
 .ns-quip-bubble[hidden] { display: none; }
 .ns-quip-bubble.is-pop { animation: ns-quip-pop 0.22s ease-out; }
 
+/* 10초 뒤: 스르르 흐려지며 사라져요 */
+.ns-quip-bubble.is-leaving {
+  opacity: 0;
+  transition: opacity 0.4s ease-in;
+}
+
 /* 사진 위에 뜨는 말풍선 (꼬리는 아래, 사진 쪽을 가리켜요. 카드 테두리 위로 넘어가도 괜찮아요) */
 .ns-quip-pic .ns-quip-bubble {
   position: absolute;
