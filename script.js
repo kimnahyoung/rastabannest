@@ -4049,7 +4049,9 @@ $('gb-form').addEventListener('submit', async (event) => {
 
 async function countVisit() {
   const today = todayISO();
-  const isNew = localStorage.getItem('rastabannest:lastVisit') !== today;
+  // 내 컴퓨터 미리보기(localhost)에서 연 건 세지 않고 숫자만 읽어요 (시험 방문이 진짜 방문자 수에 더해지지 않게)
+  const preview = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const isNew = !preview && localStorage.getItem('rastabannest:lastVisit') !== today;
   try {
     const visits = await Store.countVisit(isNew);
     if (isNew) localStorage.setItem('rastabannest:lastVisit', today);
