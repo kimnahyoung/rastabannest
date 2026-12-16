@@ -2761,13 +2761,6 @@ function makeBannerForm() {
 const intro = $('intro');
 let introOpen = !intro.hidden;  // index.html 이 주소를 보고 미리 펼쳐 둔 경우
 
-// 인트로 그림 위에 얹는 작은 번개 (그림은 style.css의 .intro-bolt)
-function introBolt() {
-  const bolt = el('span', 'intro-bolt');
-  bolt.setAttribute('aria-hidden', 'true');
-  return bolt;
-}
-
 async function openIntro() {
   const { image, bg, text } = state.intro;
   if (!image && !bg) {
@@ -2791,14 +2784,14 @@ async function openIntro() {
   }
   intro.classList.toggle('has-bg', !!bgURL);
 
-  // 가운데 그림: 액자에 담아요 (없으면 배경 그림과 문구만)
+  // 가운데 그림: 액자 없이 그림 그대로 (투명한 부분은 뒤가 비쳐요. 없으면 배경 그림과 문구만)
   const pic = $('intro-pic');
   if (picURL) {
     const img = el('img', 'intro-img');
     img.src = picURL;
     img.alt = '';
     img.draggable = false;
-    pic.replaceChildren(img, introBolt());  // 그림 위 작은 번개 장식
+    pic.replaceChildren(img);
   } else {
     pic.replaceChildren();
   }
@@ -2908,7 +2901,7 @@ async function imageSettingRow({ holder, key, saveKey, label, size, done }) {
 
 // 꾸미기 모드: 홈 맨 아래 "INTRO" 칸에서 가운데 그림 · 인트로 배경 그림 · 문구 정하기
 const INTRO_IMAGES = [
-  { key: 'image', label: '가운데 그림', size: 1600 },     // 액자에 담겨 가운데에 떠요
+  { key: 'image', label: '가운데 그림', size: 1600 },     // 액자 없이 가운데에 떠요 (투명 배경 그대로)
   { key: 'bg', label: '인트로 배경 그림', size: 2400 },  // 인트로 화면을 꽉 채워요 (큰 화면에서도 또렷하게 조금 크게)
 ];
 let introSettingTurn = 0;  // 그리는 도중에 다시 그리기 시작하면 앞의 것은 그만둬요
@@ -3458,7 +3451,8 @@ function renderNsItems() {
 
   const grid = el('div', 'ns-items');
   list.forEach((item) => {
-    const card = el('article', `ns-item${item.owner === null ? '' : ` ns-c${item.owner}`}`);
+    // 주인을 정하지 않은 물건은 홈페이지 기본 색(전기 파랑)으로 칠해요 (ns-cx)
+    const card = el('article', `ns-item ${item.owner === null ? 'ns-cx' : `ns-c${item.owner}`}`);
     const name = item.name.trim() || '테스트';
     if (item.photo) card.append(nsZoomPic(item.photo, name, 'ns-item-pic'));
     const head = el('div', 'ns-item-head');
