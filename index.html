@@ -47,7 +47,7 @@
 <!--
   이 파일은 홈페이지의 "뼈대"예요.
   글·사진·게시판 내용은 여기에 적지 않아요.
-  왼쪽 칸 맨 아래 "✎ 주인장 로그인"으로 로그인하면 글쓰기·사진 올리기 버튼이 생겨요.
+  왼쪽 칸 맨 아래 "✎ 주인 로그인"으로 로그인하면 글쓰기·사진 올리기 버튼이 생겨요.
   로그인한 뒤 "✎ 꾸미기"를 누르면 이름·소개글·BGM·디데이 같은 꾸밈을 화면에서 바로 고칠 수 있어요.
 -->
 
@@ -121,7 +121,7 @@
           <div class="side-box-body" id="now-rows"></div>
         </section>
 
-        <p class="side-foot">© 2026 Rastabannest<br><button class="link-btn" type="button" id="edit-toggle">✎ 주인장 로그인</button><span id="owner-links" hidden> · <button class="link-btn" type="button" id="foot-logout">로그아웃</button></span></p>
+        <p class="side-foot">© 2026 Rastabannest<br><button class="link-btn" type="button" id="edit-toggle">✎ 주인 로그인</button><span id="owner-links" hidden> · <button class="link-btn" type="button" id="foot-logout">로그아웃</button></span></p>
       </aside>
 
       <!-- 필름 띠 (꾸미기): 왼쪽 칸과 내용 칸 사이의 영화 필름 구멍 -->
@@ -257,7 +257,15 @@
             <input id="gb-writer" name="writer" type="text" placeholder="이름" maxlength="20" required>
             <label class="sr-only" for="gb-message">남길 말</label>
             <textarea id="gb-message" name="message" placeholder="한 줄 남겨 주세요 ^_^" maxlength="300" required></textarea>
-            <button class="btn" type="submit">남기기</button>
+            <div class="gb-actions">
+              <!-- 비밀글: 저장소에 비밀글 설정이 되어 있을 때만 보여요 -->
+              <label class="gb-secret" id="gb-secret-wrap" hidden>
+                <input type="checkbox" id="gb-secret" name="secret">
+                <span class="gb-secret-icon" id="gb-secret-icon"></span>
+                <span>비밀글 (주인만 볼 수 있어요)</span>
+              </label>
+              <button class="btn" type="submit">남기기</button>
+            </div>
             <p class="gb-status" id="gb-status" aria-live="polite"></p>
           </form>
 
@@ -265,7 +273,7 @@
           <div id="gb-list"></div>
         </section>
 
-        <!-- 달력: 주인장이 넣은 일정 + 디데이 기념일 -->
+        <!-- 달력: 주인이 넣은 일정 + 디데이 기념일 -->
         <section class="page" id="page-calendar">
           <h2 class="sec-title">CALENDAR</h2>
           <div class="cal-head">
@@ -434,13 +442,13 @@
   </div>
 </dialog>
 
-<!-- 주인장에게만 잠깐 보이는 알림 쪽지 (저장했어요 같은 것) -->
+<!-- 주인에게만 잠깐 보이는 알림 쪽지 (저장했어요 같은 것) -->
 <p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
 
-<!-- 주인장 로그인 창 (평소엔 숨어 있어요) -->
+<!-- 주인 로그인 창 (평소엔 숨어 있어요) -->
 <dialog class="login" id="login" aria-labelledby="login-title">
   <form class="login-inner" id="login-form">
-    <h2 class="sec-title" id="login-title">주인장 로그인</h2>
+    <h2 class="sec-title" id="login-title">주인 로그인</h2>
     <label class="field">
       <span class="field-label">이메일</span>
       <input class="edit-input" id="login-email" name="email" type="email" autocomplete="username" required>

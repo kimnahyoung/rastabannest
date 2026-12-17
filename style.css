@@ -80,7 +80,7 @@ body::before {
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='xMidYMin slice'%3E%3Cdefs%3E%3Cfilter id='g' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='7'/%3E%3C/filter%3E%3C/defs%3E%3Cg fill='none' stroke-linejoin='bevel'%3E%3Cg stroke='%233b4bff' stroke-width='9' filter='url(%23g)'%3E%3Cpolyline points='1230,0 1205,90 1245,150 1195,260 1235,330 1170,470 1210,520 1140,700 1175,760 1120,1000'/%3E%3Cpolyline points='80,0 105,110 60,190 98,280 50,420 92,500 40,690 75,800 30,1000'/%3E%3C/g%3E%3Cg stroke='%23c9ceff' stroke-width='1.6'%3E%3Cpolyline points='1230,0 1205,90 1245,150 1195,260 1235,330 1170,470 1210,520 1140,700 1175,760 1120,1000'/%3E%3Cpolyline points='1195,260 1140,320 1150,380 1090,450'/%3E%3Cpolyline points='80,0 105,110 60,190 98,280 50,420 92,500 40,690 75,800 30,1000'/%3E%3Cpolyline points='98,280 150,340 140,400 190,470'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
 }
 
-/* 주인장이 고른 홈페이지 배경 그림: 화면 뒤에 꽉 차게 (스크롤해도 그대로)
+/* 주인이 고른 홈페이지 배경 그림: 화면 뒤에 꽉 차게 (스크롤해도 그대로)
    이때는 기본 번개 줄기 대신 이 그림만 보여요 */
 .page-bg {
   position: fixed;
@@ -798,7 +798,7 @@ a { color: var(--blue-light); }
   transform: skewX(-30deg);
 }
 
-/* 주인장 이름: 굵은 프리텐다드, 포스터처럼 크게 */
+/* 주인 이름: 굵은 프리텐다드, 포스터처럼 크게 */
 .owner-name {
   margin: 0;
   font-family: var(--font-body);
@@ -2485,6 +2485,136 @@ button.ns-photo.is-talk { cursor: pointer; }
   word-break: break-word;
 }
 
+/* 방명록 비밀글 (주인만 보기) */
+.gb-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.gb-secret {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  font-size: 11.5px;
+  color: var(--purple-deep);
+  cursor: pointer;
+}
+
+.gb-secret[hidden] { display: none; }
+
+.gb-secret input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+
+.gb-secret svg,
+.gb-secret-icon,
+.lock-badge svg,
+.post-lock svg,
+.post-unlock-msg svg { display: block; flex: none; color: var(--blue-light); }
+
+.gb-who {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 자물쇠 + "비밀글" 표시 */
+.lock-badge {
+  display: inline-flex;
+  align-self: center;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  font-family: var(--font-body);
+  font-size: 10px;
+  letter-spacing: 0;
+  line-height: 1.7;
+  color: var(--purple-deep);
+  background: var(--blue-soft);
+  border: 1px solid var(--purple-line);
+}
+
+.gb-entry.is-secret { --bc: var(--purple-line); }
+
+.gb-entry.is-secret .gb-head {
+  background: var(--blue-soft);
+  border-bottom-color: var(--purple-line);
+}
+
+.gb-locked { color: var(--muted); }
+
+/* 게시판 비밀글 (비밀번호로 잠근 글) */
+.post-lock { display: inline-flex; flex: none; }
+
+.post-unlock {
+  margin: 4px 0 14px;
+  padding: 18px 12px;
+  text-align: center;
+  background: var(--blue-soft);
+  border: 1px dashed var(--purple-line);
+}
+
+.post-unlock-msg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--purple-deep);
+}
+
+.post-unlock-row {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.post-unlock-row .edit-input { width: min(200px, 100%); }
+
+.post-unlock-status {
+  min-height: 1.4em;
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: var(--purple-deep);
+}
+
+.post-secret { margin: 10px 0 2px; }
+.post-secret[hidden] { display: none; }
+
+.post-secret-pw {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.post-secret-pw[hidden] { display: none; }
+.post-secret-pw .edit-input { width: min(220px, 100%); }
+
+.post-secret-note {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.post-secret-status {
+  min-height: 1.2em;
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--purple-deep);
+}
+
 /* 댓글 (방명록 · 사진 · 게시판 글) */
 .gb-entry .comments { padding: 0 12px 8px; }
 .gb-entry .comments:empty { display: none; }
@@ -2539,7 +2669,7 @@ button.ns-photo.is-talk { cursor: pointer; }
 .comment-name { color: var(--sky-deep); }
 .comment.is-owner .comment-name { color: var(--purple); }
 
-/* 주인장 댓글 하트 (디데이와 같은 반반 하트를 작게) */
+/* 주인 댓글 하트 (디데이와 같은 반반 하트를 작게) */
 .comment-heart {
   display: block;
   flex: none;
@@ -3367,7 +3497,7 @@ body.editing .clicker-tip.owner-only { display: block; }
 .gb-status:empty,
 .login-msg:empty { display: none; }
 
-/* 주인장 로그인 창 */
+/* 주인 로그인 창 */
 .login {
   width: min(90vw, 340px);
   padding: 14px;
@@ -3391,7 +3521,7 @@ body.editing .clicker-tip.owner-only { display: block; }
 .login-inner .sec-title { margin-bottom: 4px; }
 .login-inner .form-actions { margin-top: 4px; }
 
-/* 로그인한 주인장에게만 보이는 글쓰기 버튼 줄 (새 일기, 사진 올리기) */
+/* 로그인한 주인에게만 보이는 글쓰기 버튼 줄 (새 일기, 사진 올리기) */
 .writer-only { display: none; }
 
 body.owner .writer-only {
@@ -3401,7 +3531,7 @@ body.owner .writer-only {
   gap: 8px;
 }
 
-/* 주인장에게 잠깐 보이는 알림 쪽지 (화면 아래 가운데) */
+/* 주인에게 잠깐 보이는 알림 쪽지 (화면 아래 가운데) */
 .toast {
   position: fixed;
   left: 50%;
@@ -4028,7 +4158,7 @@ body.editing .window-body { height: clamp(520px, calc(100vh - 180px), 740px); }
 }
 
 /* ---------- 인트로 화면 (처음 들어올 때) ----------
-   밤 바탕에 번개 줄기가 위에서 아래로 그어지고, 주인장이 고른 그림이 (액자 없이 그대로) 천천히 나타나요.
+   밤 바탕에 번개 줄기가 위에서 아래로 그어지고, 주인이 고른 그림이 (액자 없이 그대로) 천천히 나타나요.
    (화면이 번쩍이는 효과는 눈에 부담이 될 수 있어서 쓰지 않아요) */
 .intro {
   --intro-pad: 24px;
@@ -4077,7 +4207,7 @@ body.editing .window-body { height: clamp(520px, calc(100vh - 180px), 740px); }
 .intro[hidden] { display: none; }
 .intro:focus { outline: none; }
 
-/* 주인장이 고른 배경 그림: 화면을 꽉 채워요 (이때는 기본 밤하늘 무늬 · 번개 줄기 대신 이 그림) */
+/* 주인이 고른 배경 그림: 화면을 꽉 채워요 (이때는 기본 밤하늘 무늬 · 번개 줄기 대신 이 그림) */
 .intro-bg {
   position: absolute;
   inset: 0;
