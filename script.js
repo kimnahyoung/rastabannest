@@ -1553,6 +1553,7 @@ function showPage(name) {
   });
   contentPanel.scrollTop = 0;
   syncAddress();
+  noteSeen();
 
   // 휴대폰처럼 스토리 줄이 옆으로 넘칠 때: 불 들어온 동그라미가 가운데 오게 옆으로만 밀어요
   const nav = document.querySelector('.tabs');
@@ -1746,6 +1747,8 @@ function setOwner(on) {
   renderAll();
   // 로그인·로그아웃하면 방명록 비밀글처럼 주인만 보는 내용이 달라지니 다시 불러와요
   if (changed) reloadGuestbook();
+  updateTabBadges();
+  noteSeen();
 }
 
 function setEditing(on) {
@@ -2287,7 +2290,8 @@ async function renderGallery() {
       const card = routeLink(`${ADDRESS.photos}/${photoKey(photo.id)}`, 'photo-card');
       const cap = el('span', 'photo-cap', caption);
       const n = commentCount(`photo:${photo.id}`);
-      if (n) cap.append(el('span', 'comment-cnt', ` [${n}]`));
+      if (n) cap.append(el('span', newCommentsOn(`photo:${photo.id}`) ? 'comment-cnt is-new' : 'comment-cnt', ` [${n}]`));
+      if (isFresh(photo.createdAt)) cap.append(freshBadge());
       card.append(img, cap);
       return card;
     }
@@ -3249,6 +3253,7 @@ function renderDiary() {
       el('span', 'diary-date', formatDay(entry.date)),
       el('span', 'diary-title', entry.title || '(제목 없음)'),
     );
+    if (isFresh(entry.createdAt)) summary.append(freshBadge());
 
     const body = el('div', 'diary-body');
     if (entry.meta) body.append(el('p', 'diary-meta', entry.meta));
@@ -4123,7 +4128,8 @@ function makePostList() {
     if (isLockedPost(post)) li.append(postLockIcon());
     li.append(routeLink(`board/${post.id}`, 'post-title', post.title || '(제목 없음)'));
     const n = commentCount(`post:${post.id}`);
-    if (n) li.append(el('span', 'comment-cnt', `[${n}]`));
+    if (n) li.append(el('span', newCommentsOn(`post:${post.id}`) ? 'comment-cnt is-new' : 'comment-cnt', `[${n}]`));
+    if (isFresh(post.createdAt)) li.append(freshBadge());
     li.append(el('span', 'post-date', formatShort(post.createdAt)));
     list.append(li);
   });
@@ -4330,9 +4336,113 @@ function renderNews() {
     li.append(
       el('span', 'tag', item.type),
       routeLink(item.route, 'news-link', item.title || '(제목 없음)'),
-      el('span', 'date', formatShort(item.at)),
     );
+    if (isFresh(item.at)) li.append(freshBadge());
+    li.append(el('span', 'date', formatShort(item.at)));
     list.append(li);
+  });
+}
+
+
+/* ---------- 12-1. 새 글 표시 ----------
+   · 누구에게나: 3일 안에 올라온 다이어리 · 사진 · 게시판 글 · 방명록 · 최근 소식에 작은 "N" 표시
+   · 주인에게만: 마지막으로 본 뒤에 새로 생긴 방명록 · 댓글에 "NEW" 표시,
+     메뉴 동그라미(방명록 · 사진첩 · 게시판)에는 새로 온 개수가 빨간 점으로 떠요.
+     그 메뉴를 열면 "다 봤어요"로 기억해요 (이 브라우저에만 기억해요). */
+
+const FRESH_MS = 3 * 24 * 60 * 60 * 1000;
+const SEEN_KEY = 'rastabannest:ownerSeen';
+const SEEN_AREA = { guestbook: 'guestbook', photos: 'photos', board: 'board' };
+let ownerSeen = null;  // 마지막으로 본 때 { guestbook, photos, board } (메뉴 숫자는 이걸로)
+let seenBefore = {};   // 이번에 들어왔을 때의 기준 (NEW 표시는 이걸로, 그래서 메뉴를 열어도 이번엔 계속 보여요)
+
+// 3일 안에 올라왔는지
+function isFresh(at) {
+  const t = Date.parse(at);
+  return Number.isFinite(t) && Date.now() - t < FRESH_MS && Date.now() - t > -60000;
+}
+
+// 작은 N 표시
+function freshBadge() {
+  const badge = el('span', 'new-badge', 'N');
+  badge.setAttribute('role', 'img');
+  badge.setAttribute('aria-label', '새 글');
+  badge.title = '3일 안에 올라온 새 글';
+  return badge;
+}
+
+// 주인용 NEW 표시
+function unseenChip() {
+  const chip = el('span', 'unseen-chip', 'NEW');
+  chip.title = '마지막으로 본 뒤에 새로 왔어요';
+  return chip;
+}
+
+function loadOwnerSeen() {
+  try {
+    ownerSeen = JSON.parse(localGet(SEEN_KEY) || 'null');
+  } catch {
+    ownerSeen = null;
+  }
+  if (!ownerSeen || typeof ownerSeen !== 'object') {
+    // 처음엔 3일 전부터 본 걸로 쳐요 (그동안 온 건 NEW로 보여요)
+    const start = new Date(Date.now() - FRESH_MS).toISOString();
+    ownerSeen = { guestbook: start, photos: start, board: start };
+  }
+  ['guestbook', 'photos', 'board'].forEach((area) => {
+    if (!Number.isFinite(Date.parse(ownerSeen[area]))) ownerSeen[area] = new Date().toISOString();
+  });
+  seenBefore = { ...ownerSeen };
+}
+loadOwnerSeen();
+
+// 주인이 아직 못 본 것인지 (area: guestbook · photos · board)
+function isUnseen(area, at) {
+  return owner && Date.parse(at) > Date.parse(seenBefore[area]);
+}
+
+// 댓글 이름표(guestbook:… / photo:… / post:…) → 어느 메뉴 것인지
+function commentArea(target) {
+  if (target.startsWith('guestbook:')) return 'guestbook';
+  if (target.startsWith('photo:')) return 'photos';
+  return 'board';
+}
+
+// 손님이 남긴 것만 세요 (주인이 쓴 건 빼고)
+function unseenCount(area, since) {
+  const after = (at) => Date.parse(at) > Date.parse(since);
+  let n = 0;
+  if (commentsReady) {
+    comments.forEach((list, target) => {
+      if (commentArea(target) === area) n += list.filter((c) => !c.byOwner && after(c.createdAt)).length;
+    });
+  }
+  if (area === 'guestbook') n += (state.guestbook || []).filter((e) => after(e.createdAt)).length;
+  return n;
+}
+
+// 이 페이지를 열었으니 "다 봤어요" (메뉴 숫자가 사라져요)
+function noteSeen() {
+  const area = SEEN_AREA[currentPage];
+  if (!owner || !area) return;
+  ownerSeen[area] = new Date().toISOString();
+  localSet(SEEN_KEY, JSON.stringify(ownerSeen));
+  updateTabBadges();
+}
+
+// 메뉴 동그라미의 빨간 숫자 점 (주인에게만)
+function updateTabBadges() {
+  tabs.forEach((tab) => {
+    tab.querySelector('.tab-new')?.remove();
+    tab.removeAttribute('title');
+    const area = SEEN_AREA[tab.dataset.page];
+    if (!owner || !area || !ownerSeen) return;
+    const n = unseenCount(area, ownerSeen[area]);
+    if (!n) return;
+    const dot = el('span', 'tab-new', n > 99 ? '99+' : String(n));
+    dot.setAttribute('aria-hidden', 'true');
+    (tab.querySelector('.story-ring') || tab).append(dot);
+    tab.title = `새로 온 글·댓글 ${n}개`;
   });
 }
 
@@ -4364,6 +4474,12 @@ async function reloadComments() {
   renderGuestbook();
   renderBoard();
   renderGallery();
+  updateTabBadges();
+}
+
+// 주인이 아직 못 본 댓글이 있는지 (댓글 수가 빨갛게)
+function newCommentsOn(target) {
+  return owner && (comments.get(target) || []).some((c) => !c.byOwner && isUnseen(commentArea(target), c.createdAt));
 }
 
 function commentCount(target) {
@@ -4438,6 +4554,7 @@ function commentSection(target, { folded = false, title = '', onChange = () => {
         heart.title = '주인';
         head.append(heart);
       }
+      if (!c.byOwner && isUnseen(commentArea(target), c.createdAt)) head.append(unseenChip());
       head.append(el('span', 'comment-date', formatDateTime(c.createdAt)));
       if (canWrite()) {
         head.append(confirmButton('삭제', 'gb-del', '정말 삭제?', async () => {
@@ -4499,6 +4616,7 @@ async function reloadGuestbook() {
   // 비밀글 체크 칸은 저장소에 비밀글 설정이 되어 있을 때만 보여요
   $('gb-secret-wrap').hidden = !Store.canSecret();
   renderGuestbook();
+  updateTabBadges();
 }
 
 $('gb-secret-icon').append(lockIcon());
@@ -4526,6 +4644,8 @@ function renderGuestbook() {
     const who = el('span', 'gb-who');
     who.append(el('strong', '', entry.name));
     if (entry.secret) who.append(lockBadge());
+    if (isUnseen('guestbook', entry.createdAt)) who.append(unseenChip());
+    else if (isFresh(entry.createdAt)) who.append(freshBadge());
     head.append(who, info);
 
     // 비밀글: 주인에게는 내용이 보이고, 손님에게는 내용이 아예 안 와요 (message가 비어 있어요)
@@ -5986,6 +6106,7 @@ async function init() {
   updateOwnerUI();
 
   renderAll();
+  noteSeen();
   scrollToDiaryFocus();
   countVisit();
   reloadGuestbook();

@@ -2822,6 +2822,68 @@ button.ns-photo.is-talk { cursor: pointer; }
   color: var(--purple);
 }
 
+/* ---------- 새 글 표시 ---------- */
+/* 3일 안에 올라온 글: 전기 파랑 네모 안에 하얀 N (누구에게나) */
+.new-badge {
+  display: inline-grid;
+  flex: none;
+  align-self: center;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  margin-left: 4px;
+  font-family: var(--font-ui);
+  font-size: 8.5px;
+  font-weight: 700;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: none;
+  vertical-align: 1px;
+  color: #fff;
+  background: var(--blue);
+}
+
+.diary-entry summary .new-badge { margin-left: -6px; }  /* 제목 바로 옆에 붙게 (제목줄 칸 사이가 넓어서) */
+
+/* 주인이 아직 못 본 것 */
+.unseen-chip {
+  flex: none;
+  align-self: center;
+  padding: 0 5px;
+  font-family: var(--font-ui);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.6;
+  letter-spacing: 0.08em;
+  color: #fff;
+  background: var(--violet);
+}
+
+/* 주인이 아직 못 본 댓글이 달린 글: 댓글 수가 빨갛게 */
+.comment-cnt.is-new { color: var(--red); }
+
+/* 메뉴 동그라미의 빨간 숫자 점 (인스타 알림처럼) */
+.tab-new {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  z-index: 2;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 17px;
+  letter-spacing: 0;
+  text-align: center;
+  color: #fff;
+  background: var(--red);
+  box-shadow: 0 0 0 2px var(--sky);
+}
+
 /* ---------- 8. 오른쪽 작은 창들 (BGM · 디데이 · 클리커) ---------- */
 .side-stack {
   display: grid;
