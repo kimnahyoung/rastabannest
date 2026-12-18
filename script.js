@@ -216,7 +216,7 @@ function moveItem(list, index, direction) {
 /* 목록 나누기 (쪽 번호)
    글이 많아지면 한 쪽에 몇 개씩만 보여 주고, 아래에 « ‹ 1 2 3 › » 단추를 달아요.
    목록마다 지금 보는 쪽을 기억해 둬요 (글을 열었다가 목록으로 돌아와도 그 쪽 그대로). */
-const PER_PAGE = { photos: 16, board: 15 };
+const PER_PAGE = { guestbook: 10, diary: 7, photos: 16, board: 15 };
 const pageNo = {};  // 목록 이름 → 지금 보는 쪽 (1부터)
 
 // 지금 쪽에 보일 범위 { page, pages, start, end }
@@ -3230,8 +3230,15 @@ function renderDiary() {
   const entries = [...state.diary].sort((a, b) =>
     b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)));
 
+  // 주소로 연 일기가 있으면 그 일기가 있는 쪽으로
+  if (diaryFocus) {
+    const at = entries.findIndex((d) => d.id === diaryFocus);
+    if (at >= 0) pageNo.diary = Math.floor(at / PER_PAGE.diary) + 1;
+  }
+  const range = pageRange('diary', entries.length, PER_PAGE.diary);
+
   const list = $('diary-list');
-  list.replaceChildren(...entries.map((entry, index) => {
+  list.replaceChildren(...entries.slice(range.start, range.end).map((entry, index) => {
     const details = el('details', 'diary-entry');
     details.dataset.id = entry.id;
     // 주소(…/#diary/일기번호)로 왔으면 그 일기를, 아니면 맨 위 일기를 펼쳐요
@@ -3273,6 +3280,8 @@ function renderDiary() {
   }));
 
   if (entries.length === 0) list.append(el('p', 'empty', '아직 일기가 없어요.'));
+  const nav = pager('diary', range, () => { diaryFocus = null; renderDiary(); }, list);
+  if (nav) list.append(nav);
   if (currentPage === 'diary') syncAddress();
 }
 
@@ -4496,7 +4505,8 @@ $('gb-secret-icon').append(lockIcon());
 
 function renderGuestbook() {
   const entries = [...state.guestbook].reverse();  // 새 글이 위로
-  $('gb-list').replaceChildren(...entries.map((entry) => {
+  const range = pageRange('guestbook', entries.length, PER_PAGE.guestbook);
+  $('gb-list').replaceChildren(...entries.slice(range.start, range.end).map((entry) => {
     const article = el('article', entry.secret ? 'gb-entry is-secret' : 'gb-entry');
     const head = el('div', 'gb-head');
     const info = el('span', '', entry.createdAt ? formatDateTime(entry.createdAt) : entry.date || '');
@@ -4530,6 +4540,8 @@ function renderGuestbook() {
     return article;
   }));
   if (entries.length === 0) $('gb-list').append(el('p', 'empty', '아직 방명록이 없어요. 첫 한 줄을 남겨 주세요 ^_^'));
+  const nav = pager('guestbook', range, renderGuestbook, $('gb-list'));
+  if (nav) $('gb-list').append(nav);
 }
 
 $('gb-form').addEventListener('submit', async (event) => {
@@ -4552,6 +4564,7 @@ $('gb-form').addEventListener('submit', async (event) => {
   }
   $('gb-status').textContent = secret ? '비밀글로 남겼어요. 주인만 볼 수 있어요 ^_^' : '남겼어요. 고마워요 ^_^';
   form.reset();
+  pageNo.guestbook = 1;  // 방금 남긴 글이 보이게 첫 쪽으로
   reloadGuestbook();
 });
 
