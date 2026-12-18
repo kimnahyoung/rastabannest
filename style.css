@@ -1366,6 +1366,33 @@ h2.sec-title { font-size: 46px; line-height: 0.95; letter-spacing: -0.035em; }
 
 .gallery .empty { grid-column: 1 / -1; }
 
+/* ---------- 목록 나누기 (쪽 번호: « ‹ 1 2 3 › ») ---------- */
+.pager {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 16px 0 4px;
+}
+
+.gallery .pager { grid-column: 1 / -1; }
+
+.pager-btn {
+  min-width: 26px;
+  padding: 2px 7px;
+  text-align: center;
+}
+
+/* 지금 보는 쪽은 전기 파랑으로 (눌리지 않게 꺼 뒀지만 흐리지 않게) */
+.pager-btn[aria-current="page"],
+.pager-btn[aria-current="page"]:disabled {
+  --bc: var(--blue);
+  opacity: 1;
+  color: #fff;
+  background: var(--blue);
+}
+
 .photo-card {
   --s: 4px;
   --sc: var(--shade-paper);
@@ -1427,6 +1454,48 @@ a.news-link:hover { text-decoration: underline; }
 }
 
 .photo-card.is-editing .item-tools { margin-top: 0; }
+
+/* 꾸미기 모드: 사진을 끌어서 순서 바꾸기 */
+.photo-card.is-editing { position: relative; }
+.photo-card.is-editing .photo-media { cursor: grab; user-select: none; -webkit-user-drag: none; }
+
+.photo-drag {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 30px;
+  color: #fff;
+  background: var(--blue);
+  cursor: grab;
+  touch-action: none;  /* 휴대폰: 손잡이를 끌 때는 화면이 넘어가지 않게 */
+}
+
+.photo-drag svg { display: block; }
+
+.photo-card.is-dragging {
+  position: relative;
+  z-index: 5;
+  --bc: var(--blue);
+  opacity: 0.9;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55), 0 0 0 2px var(--blue);
+  pointer-events: none;  /* 아래 사진을 찾을 수 있게 */
+}
+
+/* 놓일 자리 */
+.photo-card.is-drop-target {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+  background: var(--blue-soft);
+}
+
+body.photo-dragging,
+body.photo-dragging * { cursor: grabbing !important; user-select: none; }
+
+.photo-order-hint { color: var(--purple-deep); }
 
 .photo-media {
   display: block;
@@ -4084,6 +4153,9 @@ body.editing .window-body { height: clamp(520px, calc(100vh - 180px), 740px); }
     gap: 10px;
     height: auto;
   }
+
+  /* 꾸미기 모드에서도 휴대폰은 내용만큼 길어져요 (높이가 고정되면 사진첩이 아래 창들 위로 넘쳐요) */
+  body.editing .window-body { height: auto; }
 
   .rings { display: none; }
   .panel { overflow: visible; }

@@ -213,6 +213,53 @@ function moveItem(list, index, direction) {
   return true;
 }
 
+/* 목록 나누기 (쪽 번호)
+   글이 많아지면 한 쪽에 몇 개씩만 보여 주고, 아래에 « ‹ 1 2 3 › » 단추를 달아요.
+   목록마다 지금 보는 쪽을 기억해 둬요 (글을 열었다가 목록으로 돌아와도 그 쪽 그대로). */
+const PER_PAGE = { photos: 16, board: 15 };
+const pageNo = {};  // 목록 이름 → 지금 보는 쪽 (1부터)
+
+// 지금 쪽에 보일 범위 { page, pages, start, end }
+function pageRange(key, total, per) {
+  const pages = Math.max(1, Math.ceil(total / per));
+  const page = Math.min(Math.max(1, pageNo[key] || 1), pages);
+  pageNo[key] = page;
+  return { page, pages, start: (page - 1) * per, end: page * per };
+}
+
+// 쪽 넘기는 단추 줄 (한 쪽뿐이면 null). 누르면 onGo()로 다시 그리고 목록 맨 위(anchor)로 올라가요
+function pager(key, { page, pages }, onGo, anchor) {
+  if (pages <= 1) return null;
+  const nav = el('nav', 'pager');
+  nav.setAttribute('aria-label', '쪽 넘기기');
+  const go = (n) => {
+    pageNo[key] = n;
+    onGo();
+    anchor?.scrollIntoView({ block: 'start' });
+  };
+  const add = (label, n, off, name) => {
+    const b = button(label, 'mini-btn pager-btn', () => go(n));
+    b.disabled = off;
+    if (name) b.setAttribute('aria-label', name);
+    nav.append(b);
+    return b;
+  };
+  add('«', 1, page === 1, '맨 앞 쪽');
+  add('‹', page - 1, page === 1, '앞 쪽');
+  const first = Math.max(1, Math.min(page - 2, pages - 4));
+  const last = Math.min(pages, first + 4);
+  for (let n = first; n <= last; n += 1) {
+    const b = add(String(n), n, false, `${n}쪽`);
+    if (n === page) {
+      b.setAttribute('aria-current', 'page');
+      b.disabled = true;
+    }
+  }
+  add('›', page + 1, page === pages, '다음 쪽');
+  add('»', pages, page === pages, '맨 뒤 쪽');
+  return nav;
+}
+
 
 /* ---------- 다이어리·게시판 본문 (HTML 쓰기) ----------
    본문에 HTML이 있으면 꾸밈으로 보여 줘요.
@@ -2222,7 +2269,11 @@ async function renderGallery() {
     return;
   }
 
-  const cards = await Promise.all(photos.map(async (photo, index) => {
+  // 손님 화면은 한 쪽에 16장씩 (꾸미기 모드는 순서를 바꿔야 해서 전부 보여요)
+  const range = pageRange('photos', photos.length, editing ? Math.max(1, photos.length) : PER_PAGE.photos);
+  const shown = editing ? photos : photos.slice(range.start, range.end);
+
+  const cards = await Promise.all(shown.map(async (photo, index) => {
     const { full, small } = await photoURLs(photo);
     const caption = photo.caption || formatDay(photo.createdAt);
 
@@ -2242,6 +2293,12 @@ async function renderGallery() {
     }
 
     const card = el('div', 'photo-card is-editing');
+    card.dataset.index = String(index);
+    img.draggable = false;  // 브라우저 기본 그림 끌기 대신 순서 바꾸기로 끌어요
+    const grip = el('span', 'photo-drag');
+    grip.title = '끌어서 순서 바꾸기';
+    grip.setAttribute('aria-hidden', 'true');
+    grip.append(gripIcon());
     const captionInput = textInput(photo.caption, '사진 제목', (value) => {
       photo.caption = value;
       saveLater('photos');
@@ -2272,7 +2329,7 @@ async function renderGallery() {
     });
 
     tools.append(left, right, del);
-    card.append(img, captionInput, tools);
+    card.append(grip, img, captionInput, tools);
     return card;
   }));
 
@@ -2280,12 +2337,148 @@ async function renderGallery() {
   $('page-photos').classList.remove('is-viewing');
   viewBox.replaceChildren();
   box.replaceChildren(...cards);
+  const nav = editing ? null : pager('photos', range, renderGallery, $('page-photos'));
+  if (nav) box.append(nav);
   if (photos.length === 0) {
     box.append(el('p', 'empty', canWrite() ? '"+ 사진 올리기"를 눌러 첫 사진을 올려 보세요.' : '아직 사진이 없어요.'));
   }
   if (currentPage === 'photos') syncAddress();
   renderRecentPhotos();
 }
+
+// 끌기 손잡이 그림 (점 여섯 개)
+function gripIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 10 16');
+  svg.setAttribute('width', '9');
+  svg.setAttribute('height', '14');
+  for (const x of [2.5, 7.5]) {
+    for (const y of [3, 8, 13]) {
+      const dot = document.createElementNS(ns, 'circle');
+      dot.setAttribute('cx', x);
+      dot.setAttribute('cy', y);
+      dot.setAttribute('r', 1.6);
+      dot.setAttribute('fill', 'currentColor');
+      svg.append(dot);
+    }
+  }
+  return svg;
+}
+
+/* 꾸미기 모드 사진첩: 사진을 끌어다 다른 사진 자리에 놓으면 순서가 바뀌어요
+   · 마우스는 사진을 그대로 끌고, 휴대폰은 사진 왼쪽 위 손잡이(⠿)를 끌어요 (사진을 문지르면 화면이 넘어가야 하니까)
+   · 끄는 동안 사진이 손가락·마우스를 따라오고, 놓일 자리는 파란 테두리로 보여요
+   · 목록 위·아래 끝에 가까이 가면 저절로 넘어가요 */
+const photoDrag = { on: false };
+
+// 사진첩이 들어 있는 스크롤 칸 (없으면 화면 전체)
+function scrollParent(node) {
+  for (let p = node.parentElement; p; p = p.parentElement) {
+    const y = getComputedStyle(p).overflowY;
+    if ((y === 'auto' || y === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+  }
+  return document.scrollingElement;
+}
+
+function photoDragTarget(x, y) {
+  const under = document.elementFromPoint(x, y)?.closest('#gallery .photo-card.is-editing');
+  if (under && under !== photoDrag.card) return under;
+  return null;
+}
+
+// 끄는 사진 위치와 놓일 자리를 새로 그려요
+function photoDragUpdate() {
+  const d = photoDrag;
+  // 끄는 사진이 마우스·손가락을 따라와요 (스크롤된 만큼도 더해요)
+  // 옆으로는 사진첩 칸 밖으로 안 나가요 (휴대폰 화면이 옆으로 넓어지며 흔들리지 않게)
+  const dx = Math.min(Math.max(d.x - d.startX, d.minDx), d.maxDx);
+  const dy = d.y - d.startY + (d.scroller.scrollTop - d.startScroll);
+  d.card.style.translate = `${dx}px ${dy}px`;
+  // 놓일 자리 표시 (사진 위가 아니면 표시가 사라지고, 거기서 놓으면 순서가 그대로예요)
+  const target = photoDragTarget(d.x, d.y);
+  if (target !== d.target) {
+    d.target?.classList.remove('is-drop-target');
+    target?.classList.add('is-drop-target');
+    d.target = target;
+  }
+}
+
+// 끄는 동안 계속: 위·아래 끝에 가까우면 저절로 넘겨요
+function photoDragFrame() {
+  if (!photoDrag.on || !photoDrag.active) return;
+  const d = photoDrag;
+  const box = d.scroller === document.scrollingElement
+    ? { top: 0, bottom: document.documentElement.clientHeight }
+    : d.scroller.getBoundingClientRect();
+  const edge = 56;
+  const before = d.scroller.scrollTop;
+  if (d.y < box.top + edge) d.scroller.scrollTop -= Math.ceil((box.top + edge - d.y) / 4);
+  else if (d.y > box.bottom - edge) d.scroller.scrollTop += Math.ceil((d.y - (box.bottom - edge)) / 4);
+  if (d.scroller.scrollTop !== before) photoDragUpdate();
+  requestAnimationFrame(photoDragFrame);
+}
+
+function endPhotoDrag(drop) {
+  const d = photoDrag;
+  if (!d.on) return;
+  d.on = false;
+  document.body.classList.remove('photo-dragging');
+  d.card.classList.remove('is-dragging');
+  d.card.style.translate = '';
+  d.target?.classList.remove('is-drop-target');
+  if (!drop || !d.active || !d.target) return;
+  const from = Number(d.card.dataset.index);
+  const to = Number(d.target.dataset.index);
+  if (from === to || !state.photos[from]) return;
+  const [moved] = state.photos.splice(from, 1);
+  state.photos.splice(to, 0, moved);
+  saveNow('photos');
+  renderGallery();
+}
+
+$('gallery').addEventListener('pointerdown', (event) => {
+  if (!editing || event.button !== 0 || photoDrag.on) return;
+  const handle = event.target.closest('.photo-drag, .photo-card.is-editing .photo-media');
+  const card = handle?.closest('.photo-card.is-editing');
+  if (!card) return;
+  event.preventDefault();
+  const scroller = scrollParent($('gallery'));
+  const cardBox = card.getBoundingClientRect();
+  const galleryBox = $('gallery').getBoundingClientRect();
+  Object.assign(photoDrag, {
+    on: true, active: false, card, target: null, id: event.pointerId,
+    minDx: Math.min(0, galleryBox.left - cardBox.left), maxDx: Math.max(0, galleryBox.right - cardBox.right),
+    startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY,
+    scroller, startScroll: scroller.scrollTop,
+  });
+});
+
+// 끄는 동안은 사진첩 밖으로 나가도 따라가요
+window.addEventListener('pointermove', (event) => {
+  const d = photoDrag;
+  if (!d.on || event.pointerId !== d.id) return;
+  d.x = event.clientX;
+  d.y = event.clientY;
+  if (!d.active) {
+    if (Math.hypot(d.x - d.startX, d.y - d.startY) < 6) return;  // 살짝 누른 건 끌기가 아니에요
+    d.active = true;
+    d.card.classList.add('is-dragging');
+    document.body.classList.add('photo-dragging');
+    requestAnimationFrame(photoDragFrame);
+  }
+  photoDragUpdate();
+});
+
+window.addEventListener('pointerup', (event) => {
+  if (photoDrag.on && event.pointerId === photoDrag.id) endPhotoDrag(true);
+});
+window.addEventListener('pointercancel', (event) => {
+  if (photoDrag.on && event.pointerId === photoDrag.id) endPhotoDrag(false);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') endPhotoDrag(false);  // Esc: 끌던 걸 그만둬요
+});
 
 // 사진 하나 보기 페이지: 제목·날짜, 큰 사진(누르면 원본), ← 목록 · ◀ 이전 · 다음 ▶ · 공유, 댓글
 async function makePhotoView(photo) {
@@ -3912,7 +4105,10 @@ function makePostList() {
   }
 
   const list = el('ul', 'post-list');
-  posts.forEach((post, index) => {
+  const pageKey = `board:${boardFilter}`;  // 카테고리마다 따로 기억해요
+  const range = pageRange(pageKey, posts.length, PER_PAGE.board);
+  posts.slice(range.start, range.end).forEach((post, i) => {
+    const index = range.start + i;
     const li = el('li');
     li.append(el('span', 'post-no', String(posts.length - index)), el('span', 'tag', catName(post.catId)));
     if (isLockedPost(post)) li.append(postLockIcon());
@@ -3923,6 +4119,8 @@ function makePostList() {
     list.append(li);
   });
   wrap.append(list);
+  const nav = pager(pageKey, range, renderBoard, $('page-board'));
+  if (nav) wrap.append(nav);
   return wrap;
 }
 
