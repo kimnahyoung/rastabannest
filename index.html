@@ -253,9 +253,20 @@
         <!-- 방명록 -->
         <section class="page" id="page-guestbook">
           <h2 class="sec-title">GUEST BOOK</h2>
-          <form class="gb-form" id="gb-form">
+          <!-- 로그인 안 한 손님에게 보여요: 방명록은 회원만 남길 수 있어요 -->
+          <div class="gb-gate" id="gb-gate" hidden>
+            <p class="gb-gate-text">방명록은 회원만 남길 수 있어요.</p>
+            <div class="gb-gate-btns">
+              <button class="mini-btn" type="button" id="gb-login">로그인</button>
+              <button class="btn" type="button" id="gb-signup">회원가입</button>
+            </div>
+          </div>
+
+          <form class="gb-form" id="gb-form" hidden>
+            <p class="gb-me" id="gb-me"></p>
+            <!-- 이름 칸은 주인에게만 보여요 (회원은 닉네임이 자동으로 붙어요) -->
             <label class="sr-only" for="gb-writer">이름</label>
-            <input id="gb-writer" name="writer" type="text" placeholder="이름" maxlength="20" required>
+            <input id="gb-writer" name="writer" type="text" placeholder="이름" maxlength="20" hidden>
             <label class="sr-only" for="gb-message">남길 말</label>
             <textarea id="gb-message" name="message" placeholder="한 줄 남겨 주세요 ^_^" maxlength="300" required></textarea>
             <div class="gb-actions">
@@ -462,6 +473,35 @@
     <div class="form-actions">
       <button class="mini-btn" id="login-cancel" type="button">닫기</button>
       <button class="btn" type="submit">로그인</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 회원 로그인 · 회원가입 창 (방명록 쓰기용, 평소엔 숨어 있어요) -->
+<dialog class="login" id="member" aria-labelledby="member-title">
+  <form class="login-inner" id="member-form">
+    <h2 class="sec-title" id="member-title">로그인</h2>
+    <label class="field member-signup-only">
+      <span class="field-label">닉네임 (방명록에 이 이름으로 남아요)</span>
+      <input class="edit-input" id="member-nick" name="nickname" type="text" maxlength="20" autocomplete="nickname">
+    </label>
+    <label class="field">
+      <span class="field-label">이메일</span>
+      <input class="edit-input" id="member-email" name="email" type="email" autocomplete="username" required>
+    </label>
+    <label class="field">
+      <span class="field-label">비밀번호</span>
+      <input class="edit-input" id="member-password" name="password" type="password" minlength="6" autocomplete="current-password" required>
+    </label>
+    <label class="field member-signup-only">
+      <span class="field-label">비밀번호 한 번 더</span>
+      <input class="edit-input" id="member-password2" name="password2" type="password" minlength="6" autocomplete="new-password">
+    </label>
+    <p class="login-msg" id="member-msg" aria-live="polite"></p>
+    <div class="form-actions">
+      <button class="link-btn member-switch" id="member-switch" type="button">처음이에요 → 회원가입</button>
+      <button class="mini-btn" id="member-cancel" type="button">닫기</button>
+      <button class="btn" id="member-submit" type="submit">로그인</button>
     </div>
   </form>
 </dialog>

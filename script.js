@@ -1747,6 +1747,7 @@ function setOwner(on) {
   renderAll();
   // 로그인·로그아웃하면 방명록 비밀글처럼 주인만 보는 내용이 달라지니 다시 불러와요
   if (changed) reloadGuestbook();
+  if (changed) refreshMember();  // 방명록 쓰기 칸 (주인 / 회원 / 손님)도 다시 맞춰요
   updateTabBadges();
   noteSeen();
 }
@@ -1830,6 +1831,7 @@ $('login-form').addEventListener('submit', async (event) => {
   submit.disabled = false;
   if (!result.ok) {
     $('login-msg').textContent = result.message;
+    refreshMember();  // 회원으로 로그인돼 있었다면 로그인이 풀렸을 수 있어요
     return;
   }
   form.reset();
@@ -1988,7 +1990,7 @@ function renderInlineText(boxId, key, placeholder, maxLength = 30) {
 document.querySelectorAll('[data-go]').forEach((link) => {
   link.addEventListener('click', () => {
     showPage(link.dataset.go);
-    if (link.dataset.go === 'guestbook') $('gb-writer').focus();
+    if (link.dataset.go === 'guestbook' && !$('gb-form').hidden) (owner ? $('gb-writer') : $('gb-message')).focus();
   });
 });
 
@@ -4639,10 +4641,24 @@ function renderGuestbook() {
           ownerMessage('방명록 글을 지우지 못했어요 ✕', { stay: true });
         }
       }));
+      // 회원이 쓴 글이면 그 사람을 차단하거나 풀 수 있어요 (차단되면 방명록을 더 못 남겨요)
+      if (entry.memberId) {
+        const banned = entry.banned;
+        info.append(confirmButton(banned ? '차단 풀기' : '차단', 'gb-del', banned ? '정말 풀기?' : '정말 차단?', async () => {
+          if (await Store.setMemberBanned(entry.memberId, !banned)) {
+            state.guestbook.forEach((e) => { if (e.memberId === entry.memberId) e.banned = !banned; });
+            renderGuestbook();
+            ownerMessage(banned ? `${entry.name} 님 차단을 풀었어요` : `${entry.name} 님을 차단했어요. 이제 방명록을 남길 수 없어요`);
+          } else {
+            ownerMessage('차단 설정을 바꾸지 못했어요 ✕', { stay: true });
+          }
+        }));
+      }
     }
 
     const who = el('span', 'gb-who');
     who.append(el('strong', '', entry.name));
+    if (canWrite() && entry.banned) who.append(el('span', 'gb-banned', '차단됨'));
     if (entry.secret) who.append(lockBadge());
     if (isUnseen('guestbook', entry.createdAt)) who.append(unseenChip());
     else if (isFresh(entry.createdAt)) who.append(freshBadge());
@@ -4664,22 +4680,159 @@ function renderGuestbook() {
   if (nav) $('gb-list').append(nav);
 }
 
+/* 방명록은 회원가입·로그인한 사람(과 주인)만 남길 수 있어요 (supabase/members.sql)
+   로그인 안 한 손님에게는 쓰기 칸 대신 "로그인 / 회원가입" 단추가 보여요.
+   회원 이름은 가입할 때 정한 닉네임으로 자동으로 붙어요 (남의 이름으로 못 써요). */
+
+let member = null;  // 로그인한 회원 { nickname, banned } / 아니면 null
+
+async function refreshMember() {
+  try {
+    member = loadFailed ? null : await Store.currentMember();
+  } catch {
+    member = null;
+  }
+  renderGbForm();
+}
+
+function renderGbForm() {
+  const canPost = owner || !!member;
+  $('gb-gate').hidden = canPost;
+  $('gb-form').hidden = !canPost;
+
+  // 이름 칸은 주인에게만 (회원은 닉네임이 붙어요)
+  $('gb-writer').hidden = !owner;
+  $('gb-writer').required = owner;
+
+  const banned = !owner && member && member.banned;
+  $('gb-message').disabled = !!banned;
+  $('gb-form').querySelector('[type="submit"]').disabled = !!banned;
+
+  const me = $('gb-me');
+  me.replaceChildren();
+  if (owner) return;  // 주인은 위쪽 로그아웃을 써요
+  if (member) {
+    const who = el('span');
+    who.append(el('strong', '', member.nickname), ' 님으로 남겨요');
+    const out = el('button', 'link-btn', '로그아웃');
+    out.type = 'button';
+    out.addEventListener('click', async () => {
+      await Store.signOut();
+      member = null;
+      $('gb-status').textContent = '';
+      renderGbForm();
+    });
+    me.append(who, out);
+    if (banned) me.append(el('span', 'gb-banned', '차단된 계정이라 방명록을 남길 수 없어요'));
+  }
+}
+
+// 회원 로그인 · 회원가입 창
+const memberDialog = $('member');
+let memberMode = 'login';
+
+function setMemberMode(mode) {
+  memberMode = mode;
+  const signup = mode === 'signup';
+  memberDialog.classList.toggle('is-signup', signup);
+  $('member-title').textContent = signup ? '회원가입' : '로그인';
+  $('member-submit').textContent = signup ? '가입하기' : '로그인';
+  $('member-switch').textContent = signup ? '이미 가입했어요 → 로그인' : '처음이에요 → 회원가입';
+  $('member-nick').required = signup;
+  $('member-password2').required = signup;
+  $('member-password').autocomplete = signup ? 'new-password' : 'current-password';
+  $('member-msg').textContent = '';
+}
+
+function openMember(mode) {
+  if (loadFailed) {
+    $('gb-status').textContent = '인터넷 저장소에 연결되지 않았어요. 새로고침해 주세요.';
+    return;
+  }
+  setMemberMode(mode);
+  memberDialog.showModal();
+  (mode === 'signup' ? $('member-nick') : $('member-email')).focus();
+}
+
+$('gb-login').addEventListener('click', () => openMember('login'));
+$('gb-signup').addEventListener('click', () => openMember('signup'));
+$('member-switch').addEventListener('click', () => setMemberMode(memberMode === 'signup' ? 'login' : 'signup'));
+$('member-cancel').addEventListener('click', () => memberDialog.close());
+
+$('member-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const email = form.elements.email.value.trim();
+  const password = form.elements.password.value;
+  const submit = $('member-submit');
+
+  if (memberMode === 'signup') {
+    const nickname = form.elements.nickname.value.trim();
+    if (!nickname) { $('member-msg').textContent = '닉네임을 적어 주세요.'; return; }
+    if (password.length < 6) { $('member-msg').textContent = '비밀번호는 6자 이상으로 적어 주세요.'; return; }
+    if (password !== form.elements.password2.value) { $('member-msg').textContent = '비밀번호 두 칸이 서로 달라요.'; return; }
+    submit.disabled = true;
+    $('member-msg').textContent = '가입하는 중…';
+    const result = await Store.signUpMember(nickname, email, password);
+    submit.disabled = false;
+    if (!result.ok) { $('member-msg').textContent = result.message; return; }
+    if (result.needConfirm) {
+      form.reset();
+      setMemberMode('login');
+      $('member-msg').textContent = '가입 확인 메일을 보냈어요. 메일의 링크를 누른 다음 로그인해 주세요.';
+      return;
+    }
+  } else {
+    submit.disabled = true;
+    $('member-msg').textContent = '확인하는 중…';
+    const result = await Store.signInMember(email, password);
+    submit.disabled = false;
+    if (!result.ok) { $('member-msg').textContent = result.message; return; }
+  }
+
+  form.reset();
+  memberDialog.close();
+  // 주인 계정으로 들어왔으면 주인으로
+  if (!owner && await Store.isOwner()) {
+    setOwner(true);
+    return;
+  }
+  await refreshMember();
+  if (member) {
+    $('gb-status').textContent = `${member.nickname} 님, 반가워요 ^_^`;
+    $('gb-message').focus();
+  } else {
+    $('gb-status').textContent = '회원 정보를 찾지 못했어요. 다시 로그인해 주세요.';
+  }
+});
+
 $('gb-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
-  const name = form.elements.writer.value.trim();
+  const name = owner ? form.elements.writer.value.trim() : '';
   const message = form.elements.message.value.trim();
   const secret = Store.canSecret() && form.elements.secret.checked;
-  if (!name || !message) return;
+  if ((owner && !name) || !message) return;
 
   const submit = form.querySelector('[type="submit"]');
   submit.disabled = true;
   $('gb-status').textContent = '남기는 중…';
-  const ok = await Store.addGuestbook(name, message, secret);
+  const result = await Store.addGuestbook(name, message, secret);
   submit.disabled = false;
 
-  if (!ok) {
-    $('gb-status').textContent = '방명록을 남기지 못했어요. 잠시 뒤에 다시 해 주세요.';
+  if (result !== 'ok') {
+    if (result === 'login') {
+      member = null;
+      renderGbForm();
+      $('gb-status').textContent = '로그인이 풀렸어요. 다시 로그인해 주세요.';
+    } else if (result === 'banned') {
+      if (member) member.banned = true;
+      renderGbForm();
+    } else if (result === 'invalid') {
+      $('gb-status').textContent = '남길 말은 1~300자로 적어 주세요.';
+    } else {
+      $('gb-status').textContent = '방명록을 남기지 못했어요. 잠시 뒤에 다시 해 주세요.';
+    }
     return;
   }
   $('gb-status').textContent = secret ? '비밀글로 남겼어요. 주인만 볼 수 있어요 ^_^' : '남겼어요. 고마워요 ^_^';
@@ -6110,6 +6263,7 @@ async function init() {
   scrollToDiaryFocus();
   countVisit();
   reloadGuestbook();
+  refreshMember();
   reloadComments();
   setupPlayer();  // 곡이 있으면 유튜브 화면을 미리 준비해 둬요 (누르면 바로 나오게)
 }

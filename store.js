@@ -8,6 +8,7 @@
      · 댓글               → comments 표 (방명록·사진·게시판 글에 달려요)
      · 방문자 수          → count_visit 함수
      · 주인 로그인      → Supabase 로그인 기능
+     · 회원가입·로그인  → 같은 로그인 기능 + members 표 (방명록은 회원만 써요, supabase/members.sql)
 
    누가 무엇을 할 수 있는지는 supabase/setup.sql 의 보안 규칙이 정해요.
    ========================================================= */
@@ -93,6 +94,7 @@ const Store = (() => {
 
   const toEntry = (row) => ({
     id: row.id, name: row.writer, message: row.message, secret: row.secret === true, createdAt: row.created_at,
+    memberId: row.member_id || null, banned: row.banned === true,  // 이 둘은 주인에게만 와요
   });
 
   // 오래된 글부터 차례로 돌려줘요
@@ -117,11 +119,21 @@ const Store = (() => {
     return secretReady;
   }
 
+  // 회원(과 주인)만 쓸 수 있어요 (supabase/members.sql 의 write_guestbook 함수)
+  // 돌려주는 값: 'ok' / 'login'(로그인 필요) / 'banned'(차단됨) / 'invalid' / 'error'
+  //   회원 이름은 저장소가 닉네임으로 붙여요. name 은 주인이 쓸 때만 쓰여요
   async function addGuestbook(name, message, secret = false) {
-    const row = { writer: name, message };
-    if (secret) row.secret = true;
-    const { error } = await db.from('guestbook').insert(row);
-    return !error;
+    const { data, error } = await db.rpc('write_guestbook', {
+      p_message: message, p_secret: !!secret, p_writer: name || null,
+    });
+    if (error) return 'error';
+    return data || 'error';
+  }
+
+  // 주인만: 방명록 글쓴이 차단하기 / 풀기
+  async function setMemberBanned(memberId, banned) {
+    const { data, error } = await db.rpc('set_member_banned', { p_user: memberId, p_banned: banned });
+    return !error && data === true;
   }
 
   async function removeGuestbook(id) {
@@ -205,12 +217,61 @@ const Store = (() => {
     await db.auth.signOut();
   }
 
+  /* ---------- 회원 (방명록 쓰기용) ---------- */
+
+  // 지금 로그인한 회원 → { nickname, banned } / 로그인 안 했거나 회원이 아니면 null
+  async function currentMember() {
+    const { data: { session } } = await db.auth.getSession();
+    if (!session) return null;
+    const { data, error } = await db.rpc('my_member');
+    if (error || !data) return null;
+    return { nickname: data.nickname, banned: data.banned === true };
+  }
+
+  // 회원가입. { ok: true, needConfirm } 또는 { ok: false, message }
+  //   needConfirm: 가입 확인 메일을 눌러야 로그인되는 설정일 때 true
+  async function signUpMember(nickname, email, password) {
+    const check = await db.rpc('check_nickname', { nick: nickname });
+    if (check.error) return { ok: false, message: '지금은 가입할 수 없어요. 잠시 뒤에 다시 해 주세요.' };
+    if (check.data === 'taken') return { ok: false, message: '이미 누가 쓰고 있는 닉네임이에요.' };
+    if (check.data === 'reserved') return { ok: false, message: '쓸 수 없는 닉네임이에요.' };
+    if (check.data !== 'ok') return { ok: false, message: '닉네임은 1~20자로 적어 주세요.' };
+
+    const { data, error } = await db.auth.signUp({ email, password, options: { data: { nickname } } });
+    if (error) {
+      const msg = error.message || '';
+      let message = '가입하지 못했어요. 잠시 뒤에 다시 해 주세요.';
+      if (/already registered|already exists/i.test(msg)) message = '이미 가입된 이메일이에요. 로그인해 주세요.';
+      else if (/password/i.test(msg)) message = '비밀번호는 6자 이상으로 적어 주세요.';
+      else if (/invalid/i.test(msg) && /email/i.test(msg)) message = '이메일 주소를 다시 확인해 주세요.';
+      else if (/not allowed|disabled/i.test(msg)) message = '지금은 가입을 받지 않고 있어요.';
+      else if (/rate limit/i.test(msg)) message = '잠깐 사이에 너무 많이 시도했어요. 조금 뒤에 다시 해 주세요.';
+      return { ok: false, message };
+    }
+    // 이미 가입된 이메일이면 오류 없이 빈 계정이 돌아올 때가 있어요
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      return { ok: false, message: '이미 가입된 이메일이에요. 로그인해 주세요.' };
+    }
+    return { ok: true, needConfirm: !data.session };
+  }
+
+  // 회원 로그인. { ok: true } 또는 { ok: false, message }
+  async function signInMember(email, password) {
+    const { error } = await db.auth.signInWithPassword({ email, password });
+    if (!error) return { ok: true };
+    const msg = error.message || '';
+    if (/invalid login credentials/i.test(msg)) return { ok: false, message: '이메일이나 비밀번호가 맞지 않아요.' };
+    if (/not confirmed/i.test(msg)) return { ok: false, message: '가입 확인 메일의 링크를 먼저 눌러 주세요.' };
+    return { ok: false, message: '로그인하지 못했어요. 잠시 뒤에 다시 해 주세요.' };
+  }
+
   return {
     init, load, save,
     addPhoto, putSiteImage, photoURL, photoDownloadURL, removePhoto,
-    listGuestbook, canSecret, addGuestbook, removeGuestbook,
+    listGuestbook, canSecret, addGuestbook, removeGuestbook, setMemberBanned,
     listComments, addComment, removeComment, removeCommentsFor,
     countVisit,
     isOwner, signIn, signOut,
+    currentMember, signUpMember, signInMember,
   };
 })();
