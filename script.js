@@ -4453,11 +4453,10 @@ function updateTabBadges() {
    누구나 쓸 수 있고, 지우기는 주인이 편집 모드에서만 할 수 있어요. */
 
 /* ---------- 13-1. 댓글 (방명록 · 사진 · 게시판 글) ----------
-   손님 누구나 이름을 적고 댓글을 달 수 있어요. 지우기는 주인만.
-   주인으로 로그인해서 달면 이름 칸 없이 "주인" 표시가 붙어요.
+   누구나 읽을 수 있고, 달기는 회원가입·로그인한 회원만 (이름은 닉네임으로 자동). 지우기·차단은 주인만.
+   주인으로 로그인해서 달면 "주인" 표시가 붙어요. (supabase/comments-members.sql)
    (Supabase에 comments 표를 만들기 전에는 댓글 칸이 아예 안 보여요) */
 
-const COMMENT_NAME_KEY = 'rastabannest:commentName';
 const comments = new Map();  // 'post:글id' 같은 이름표 → [댓글, …]
 let commentsReady = false;
 
@@ -4495,6 +4494,28 @@ function forgetComments(target) {
   Store.removeCommentsFor(target);
 }
 
+// 주인만: 회원 차단 / 차단 풀기 단추 (방명록 글·댓글 옆). 차단되면 방명록·댓글을 더 못 남겨요
+function banButton(memberId, name, banned) {
+  return confirmButton(banned ? '차단 풀기' : '차단', 'gb-del', banned ? '정말 풀기?' : '정말 차단?', async () => {
+    if (!(await Store.setMemberBanned(memberId, !banned))) {
+      ownerMessage('차단 설정을 바꾸지 못했어요 ✕', { stay: true });
+      return;
+    }
+    // 그 회원이 쓴 방명록·댓글 모두에 표시를 맞춰요
+    state.guestbook.forEach((e) => { if (e.memberId === memberId) e.banned = !banned; });
+    comments.forEach((items) => items.forEach((c) => { if (c.memberId === memberId) c.banned = !banned; }));
+    renderCommentPlaces();
+    ownerMessage(banned ? `${name} 님 차단을 풀었어요` : `${name} 님을 차단했어요. 이제 방명록·댓글을 남길 수 없어요`);
+  });
+}
+
+// 댓글이 들어가는 곳(방명록 · 게시판 · 사진첩)을 다시 그려요
+function renderCommentPlaces() {
+  renderGuestbook();
+  renderBoard();
+  renderGallery();
+}
+
 // 댓글 목록 + 쓰는 칸
 //   folded: true 이면 "댓글 달기"를 눌러야 쓰는 칸이 열려요 (방명록처럼 글이 많은 곳)
 //   title:  위에 붙일 제목 (예: COMMENT)
@@ -4507,30 +4528,39 @@ function commentSection(target, { folded = false, title = '', onChange = () => {
   const list = el('ul', 'comment-list');
   const form = el('form', 'comment-form');
   const mine = canWrite();
-
-  const nameInput = el('input', 'comment-input comment-name-input');
-  nameInput.type = 'text';
-  nameInput.placeholder = '이름';
-  nameInput.maxLength = 20;
-  nameInput.value = localGet(COMMENT_NAME_KEY) || '';
-  nameInput.setAttribute('aria-label', '댓글 쓴 사람 이름');
-  nameInput.hidden = mine;  // 주인은 이름 대신 "주인" 표시
+  // 댓글도 회원가입·로그인한 사람(과 주인)만 달 수 있어요. 회원 이름은 닉네임으로 붙어요
+  const canPost = mine || !!member;
+  const banned = !mine && !!member?.banned;
 
   const msgInput = el('input', 'comment-input comment-msg-input');
   msgInput.type = 'text';
-  msgInput.placeholder = mine ? '주인 댓글 달기' : '댓글을 남겨 주세요';
+  msgInput.placeholder = mine ? '주인 댓글 달기' : member ? `${member.nickname} 님으로 댓글 달기` : '';
   msgInput.maxLength = 300;
   msgInput.setAttribute('aria-label', '댓글 내용');
+  msgInput.disabled = banned;
 
   const submit = el('button', 'mini-btn', '달기');
   submit.type = 'submit';
+  submit.disabled = banned;
   const status = el('p', 'comment-status');
   status.setAttribute('aria-live', 'polite');
-  form.append(nameInput, msgInput, submit, status);
+  if (banned) status.textContent = '차단된 계정이라 댓글을 달 수 없어요.';
+
+  if (canPost) {
+    form.append(msgInput, submit, status);
+  } else {
+    // 로그인 안 한 손님: 쓰는 칸 대신 로그인 / 회원가입
+    form.classList.add('is-gate');
+    form.append(
+      el('span', 'comment-gate-text', '댓글은 회원만 달 수 있어요.'),
+      button('로그인', 'link-btn', () => openMember('login')),
+      button('회원가입', 'link-btn', () => openMember('signup')),
+    );
+  }
 
   const toggle = folded ? button('', 'comment-toggle', () => {
     form.hidden = !form.hidden;
-    if (!form.hidden) (nameInput.hidden || nameInput.value ? msgInput : nameInput).focus();
+    if (!form.hidden && canPost) msgInput.focus();
     drawCount();
   }) : null;
   if (folded) form.hidden = true;
@@ -4547,6 +4577,7 @@ function commentSection(target, { folded = false, title = '', onChange = () => {
       const li = el('li', c.byOwner ? 'comment is-owner' : 'comment');
       const head = el('div', 'comment-head');
       head.append(el('strong', 'comment-name', c.name));
+      if (canWrite() && c.banned) head.append(el('span', 'gb-banned', '차단됨'));
       if (c.byOwner) {
         // 주인 표시: 디데이처럼 보라·형광 파랑 반반 하트
         const heart = ddayHeart('comment-heart');
@@ -4568,6 +4599,7 @@ function commentSection(target, { folded = false, title = '', onChange = () => {
             ownerMessage('댓글을 지우지 못했어요 ✕', { stay: true });
           }
         }));
+        if (c.memberId) head.append(banButton(c.memberId, c.name, !!c.banned));
       }
       li.append(head, el('p', 'comment-text', c.message));
       return li;
@@ -4578,22 +4610,32 @@ function commentSection(target, { folded = false, title = '', onChange = () => {
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (!canPost) return;
     const byOwner = canWrite();
-    const name = byOwner ? (state.ownerName || '주인').trim().slice(0, 20) || '주인' : nameInput.value.trim();
+    const name = byOwner ? (state.ownerName || '주인').trim().slice(0, 20) || '주인' : '';
     const message = msgInput.value.trim();
-    if (!name) { nameInput.focus(); return; }
     if (!message) { msgInput.focus(); return; }
 
     submit.disabled = true;
     status.textContent = '다는 중…';
-    const added = await Store.addComment(target, name, message, byOwner);
+    const result = await Store.addComment(target, name, message);
     submit.disabled = false;
-    if (!added) {
-      status.textContent = '댓글을 달지 못했어요. 잠시 뒤에 다시 해 주세요.';
+    if (result.status !== 'ok') {
+      if (result.status === 'login') {
+        status.textContent = '로그인이 풀렸어요. 다시 로그인해 주세요.';
+        refreshMember();
+      } else if (result.status === 'banned') {
+        status.textContent = '차단된 계정이라 댓글을 달 수 없어요.';
+        if (member) member.banned = true;
+      } else if (result.status === 'invalid') {
+        status.textContent = '댓글은 1~300자로 적어 주세요.';
+      } else {
+        status.textContent = '댓글을 달지 못했어요. 잠시 뒤에 다시 해 주세요.';
+      }
       return;
     }
+    const added = result.comment;
     status.textContent = '';
-    if (!byOwner) localSet(COMMENT_NAME_KEY, name);
     if (!comments.has(target)) comments.set(target, []);
     comments.get(target).push(added);
     msgInput.value = '';
@@ -4641,19 +4683,8 @@ function renderGuestbook() {
           ownerMessage('방명록 글을 지우지 못했어요 ✕', { stay: true });
         }
       }));
-      // 회원이 쓴 글이면 그 사람을 차단하거나 풀 수 있어요 (차단되면 방명록을 더 못 남겨요)
-      if (entry.memberId) {
-        const banned = entry.banned;
-        info.append(confirmButton(banned ? '차단 풀기' : '차단', 'gb-del', banned ? '정말 풀기?' : '정말 차단?', async () => {
-          if (await Store.setMemberBanned(entry.memberId, !banned)) {
-            state.guestbook.forEach((e) => { if (e.memberId === entry.memberId) e.banned = !banned; });
-            renderGuestbook();
-            ownerMessage(banned ? `${entry.name} 님 차단을 풀었어요` : `${entry.name} 님을 차단했어요. 이제 방명록을 남길 수 없어요`);
-          } else {
-            ownerMessage('차단 설정을 바꾸지 못했어요 ✕', { stay: true });
-          }
-        }));
-      }
+      // 회원이 쓴 글이면 그 사람을 차단하거나 풀 수 있어요 (차단되면 방명록·댓글을 더 못 남겨요)
+      if (entry.memberId) info.append(banButton(entry.memberId, entry.name, entry.banned));
     }
 
     const who = el('span', 'gb-who');
@@ -4719,6 +4750,7 @@ async function refreshMember() {
     member = null;
   }
   renderGbForm();
+  renderCommentPlaces();  // 댓글 칸도 (로그인 / 회원 이름 / 차단) 맞춰요
 }
 
 function renderGbForm() {
@@ -4747,9 +4779,10 @@ function renderGbForm() {
       member = null;
       $('gb-status').textContent = '';
       renderGbForm();
+      renderCommentPlaces();
     });
     me.append(who, out);
-    if (banned) me.append(el('span', 'gb-banned', '차단된 계정이라 방명록을 남길 수 없어요'));
+    if (banned) me.append(el('span', 'gb-banned', '차단된 계정이라 방명록·댓글을 남길 수 없어요'));
   }
 }
 

@@ -157,17 +157,29 @@ const Store = (() => {
       .order('created_at', { ascending: true })
       .limit(5000);
     if (error) throw error;
-    return data.map(toComment);
+    const list = data.map(toComment);
+    // 주인에게만: 댓글마다 쓴 회원 번호와 차단 여부 (손님에게는 빈 목록이 와요)
+    const who = await db.rpc('comment_members');
+    if (!who.error && Array.isArray(who.data) && who.data.length) {
+      const byId = new Map(who.data.map((r) => [r.id, r]));
+      list.forEach((c) => {
+        const r = byId.get(c.id);
+        if (r) { c.memberId = r.member_id; c.banned = r.banned === true; }
+      });
+    }
+    return list;
   }
 
-  // 성공하면 새 댓글, 실패하면 null
-  async function addComment(target, name, message, byOwner = false) {
-    const { data, error } = await db
-      .from('comments')
-      .insert({ target, writer: name, message, by_owner: byOwner })
-      .select('id, target, writer, message, by_owner, created_at')
-      .single();
-    return error ? null : toComment(data);
+  // 회원(과 주인)만 달 수 있어요 (supabase/comments-members.sql 의 write_comment 함수)
+  // 돌려주는 값: { status: 'ok', comment } / { status: 'login' | 'banned' | 'invalid' | 'error' }
+  //   회원 이름은 저장소가 닉네임으로 붙여요. name 은 주인이 달 때만 쓰여요
+  async function addComment(target, name, message) {
+    const { data, error } = await db.rpc('write_comment', {
+      p_target: target, p_message: message, p_writer: name || null,
+    });
+    if (error || !data) return { status: 'error' };
+    if (data.status !== 'ok') return { status: data.status };
+    return { status: 'ok', comment: toComment(data.comment) };
   }
 
   async function removeComment(id) {

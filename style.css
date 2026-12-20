@@ -2843,8 +2843,11 @@ button.ns-photo.is-talk { cursor: pointer; }
 }
 
 .comment-input[hidden] { display: none; }
-.comment-name-input { flex: 0 1 96px; }
 .comment-msg-input { flex: 1 1 160px; }
+
+/* 로그인 안 한 손님: 댓글은 회원만 */
+.comment-form.is-gate { gap: 4px 10px; font-size: 12px; color: var(--muted); }
+.comment-gate-text { margin-right: 2px; }
 
 .comment-status {
   flex-basis: 100%;
