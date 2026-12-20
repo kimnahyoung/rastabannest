@@ -4686,6 +4686,32 @@ function renderGuestbook() {
 
 let member = null;  // 로그인한 회원 { nickname, banned } / 아니면 null
 
+// 가입 확인 메일의 링크를 누르고 돌아온 경우: 주소가 ?joined=1#access_token=… (실패하면 #error=…)
+// Supabase 도구가 # 뒤를 곧 지우니까, 홈페이지가 열리자마자 미리 읽어 둬요
+const joinReturn = (() => {
+  const query = new URLSearchParams(location.search);
+  if (!query.has('joined')) return null;
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const error = hash.get('error_code') || hash.get('error') || query.get('error_code') || query.get('error');
+  return { error: error || null };
+})();
+
+// 돌아왔으면 방명록으로 데려가서 결과를 알려 줘요 (처음 열 때 한 번)
+async function finishJoinReturn() {
+  if (!joinReturn) return;
+  await refreshMember();  // 링크로 로그인되기까지 기다려요
+  history.replaceState(null, '', `${location.pathname}#guestbook`);  // 주소를 깔끔하게
+  if (introOpen) closeIntro();
+  showPage('guestbook');
+  let text;
+  if (member) text = `가입이 끝났어요! ${member.nickname} 님, 반가워요 ^_^`;
+  else if (joinReturn.error && /expired/i.test(joinReturn.error)) text = '확인 링크가 만료됐어요. 로그인 창에 이메일·비밀번호를 넣으면 확인 메일을 다시 받을 수 있어요.';
+  else if (joinReturn.error) text = '확인 링크가 올바르지 않아요. 로그인 창에 이메일·비밀번호를 넣으면 확인 메일을 다시 받을 수 있어요.';
+  else text = '가입 확인이 끝났어요. 로그인해 주세요 ^_^';
+  $('gb-status').textContent = text;
+  if (member) $('gb-message').focus();
+}
+
 async function refreshMember() {
   try {
     member = loadFailed ? null : await Store.currentMember();
@@ -4779,7 +4805,7 @@ $('member-form').addEventListener('submit', async (event) => {
     if (result.needConfirm) {
       form.reset();
       setMemberMode('login');
-      $('member-msg').textContent = '가입 확인 메일을 보냈어요. 메일의 링크를 누른 다음 로그인해 주세요.';
+      $('member-msg').textContent = `${email} 로 가입 확인 메일을 보냈어요. 메일의 링크를 누르면 가입이 끝나요. (안 보이면 스팸함도 봐 주세요)`;
       return;
     }
   } else {
@@ -4787,7 +4813,23 @@ $('member-form').addEventListener('submit', async (event) => {
     $('member-msg').textContent = '확인하는 중…';
     const result = await Store.signInMember(email, password);
     submit.disabled = false;
-    if (!result.ok) { $('member-msg').textContent = result.message; return; }
+    if (!result.ok) {
+      $('member-msg').textContent = result.message;
+      // 아직 메일 확인을 안 했으면: 확인 메일 다시 보내기
+      if (result.notConfirmed) {
+        const again = el('button', 'link-btn', '확인 메일 다시 보내기');
+        again.type = 'button';
+        again.addEventListener('click', async () => {
+          again.disabled = true;
+          const sent = await Store.resendConfirm(email);
+          $('member-msg').textContent = sent
+            ? `${email} 로 확인 메일을 다시 보냈어요. (안 보이면 스팸함도 봐 주세요)`
+            : '메일을 보내지 못했어요. 1분쯤 뒤에 다시 해 주세요.';
+        });
+        $('member-msg').append(' ', again);
+      }
+      return;
+    }
   }
 
   form.reset();
@@ -6263,7 +6305,8 @@ async function init() {
   scrollToDiaryFocus();
   countVisit();
   reloadGuestbook();
-  refreshMember();
+  if (joinReturn) finishJoinReturn();  // 가입 확인 링크로 돌아왔으면 방명록으로
+  else refreshMember();
   reloadComments();
   setupPlayer();  // 곡이 있으면 유튜브 화면을 미리 준비해 둬요 (누르면 바로 나오게)
 }

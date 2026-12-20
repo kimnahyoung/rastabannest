@@ -237,7 +237,11 @@ const Store = (() => {
     if (check.data === 'reserved') return { ok: false, message: '쓸 수 없는 닉네임이에요.' };
     if (check.data !== 'ok') return { ok: false, message: '닉네임은 1~20자로 적어 주세요.' };
 
-    const { data, error } = await db.auth.signUp({ email, password, options: { data: { nickname } } });
+    // 확인 메일의 링크를 누르면 ?joined=1 을 달고 홈페이지로 돌아와요 (script.js 가 방명록으로 데려가요)
+    const { data, error } = await db.auth.signUp({
+      email, password,
+      options: { data: { nickname }, emailRedirectTo: `${location.origin}/?joined=1` },
+    });
     if (error) {
       const msg = error.message || '';
       let message = '가입하지 못했어요. 잠시 뒤에 다시 해 주세요.';
@@ -261,8 +265,16 @@ const Store = (() => {
     if (!error) return { ok: true };
     const msg = error.message || '';
     if (/invalid login credentials/i.test(msg)) return { ok: false, message: '이메일이나 비밀번호가 맞지 않아요.' };
-    if (/not confirmed/i.test(msg)) return { ok: false, message: '가입 확인 메일의 링크를 먼저 눌러 주세요.' };
+    if (/not confirmed/i.test(msg)) return { ok: false, notConfirmed: true, message: '가입 확인 메일의 링크를 먼저 눌러 주세요.' };
     return { ok: false, message: '로그인하지 못했어요. 잠시 뒤에 다시 해 주세요.' };
+  }
+
+  // 가입 확인 메일 다시 보내기. 보냈으면 true
+  async function resendConfirm(email) {
+    const { error } = await db.auth.resend({
+      type: 'signup', email, options: { emailRedirectTo: `${location.origin}/?joined=1` },
+    });
+    return !error;
   }
 
   return {
@@ -272,6 +284,6 @@ const Store = (() => {
     listComments, addComment, removeComment, removeCommentsFor,
     countVisit,
     isOwner, signIn, signOut,
-    currentMember, signUpMember, signInMember,
+    currentMember, signUpMember, signInMember, resendConfirm,
   };
 })();
