@@ -4,6 +4,31 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
 
+  <!-- 보안 정책(CSP): 이 페이지가 불러와도 되는 곳을 정해 둬요.
+       혹시 글 속에 나쁜 코드가 숨어 들어와도, 여기 없는 곳의 스크립트는 돌지 않고
+       정해 둔 곳 말고는 몰래 데이터를 보낼 수 없어요.
+       · script-src 의 sha256-… 는 아래 인트로 <script> 한 덩어리의 지문이에요.
+         그 스크립트를 고치면 지문도 새로 계산해서 바꿔야 해요 (안 바꾸면 그 스크립트만 안 돌아요).
+       · 새 사이트(퍼오기 영상 등)를 쓰려면 여기 주소를 더해야 해요.
+       · 바깥 스크립트는 손님 글쓰기 때만 불러오는 Cloudflare 캡차 하나뿐이에요.
+         (Supabase 도구는 vendor 폴더에, 유튜브는 칸 안에서만 돌아요)
+       · 글꼴은 구글 폰트와 프리텐다드 배포 주소에서만 받아요 (스크립트는 거기서 못 불러와요).
+       · require-trusted-types-for: 화면에 HTML을 넣는 건 script.js 의 TT 통로(minihome)로만 돼요. -->
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self';
+    script-src 'self' https://challenges.cloudflare.com 'sha256-XYK58jK7gg3ADCd843KcdIcrtB5kVQ8b9xCBq4fnM04=';
+    style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/;
+    font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/;
+    img-src 'self' data: blob: https:;
+    connect-src 'self' https://addundmsxoyqyqjhkwtr.supabase.co wss://addundmsxoyqyqjhkwtr.supabase.co https://www.youtube.com;
+    frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://open.spotify.com https://challenges.cloudflare.com;
+    object-src 'none';
+    base-uri 'self';
+    form-action 'self';
+    require-trusted-types-for 'script';
+    trusted-types minihome;
+    upgrade-insecure-requests">
+
   <!-- 브라우저 탭에 보이는 제목이에요 -->
   <title>Rastabannest</title>
 
@@ -69,6 +94,8 @@
 <div class="edit-bar" id="edit-bar" hidden>
   <span>✎ 꾸미기 모드예요. 바꾼 내용은 바로 저장돼요.</span>
   <span class="save-status" id="save-status" aria-live="polite"></span>
+  <button class="link-btn" id="backup-download" type="button">백업 받기</button>
+  <button class="link-btn" id="mfa-open" type="button">2단계 인증</button>
   <button class="link-btn" id="logout" type="button">로그아웃</button>
   <button class="btn" id="edit-done" type="button">꾸미기 끝내기</button>
 </div>
@@ -253,7 +280,12 @@
         <!-- 방명록 -->
         <section class="page" id="page-guestbook">
           <h2 class="sec-title">GUEST BOOK</h2>
-          <!-- 로그인 안 한 손님에게 보여요: 방명록은 회원만 남길 수 있어요 -->
+          <!-- 방명록 · 타임캡슐 오가기 -->
+          <div class="gb-switch">
+            <a class="gb-switch-btn" href="#guestbook" aria-current="page">방명록</a>
+            <a class="gb-switch-btn" href="#timecapsule">타임캡슐 편지</a>
+          </div>
+          <!-- 회원제가 켜져 있고 로그인 안 한 손님에게 보여요: 방명록은 회원만 남길 수 있어요 -->
           <div class="gb-gate" id="gb-gate" hidden>
             <p class="gb-gate-text">방명록은 회원만 남길 수 있어요.</p>
             <div class="gb-gate-btns">
@@ -262,9 +294,9 @@
             </div>
           </div>
 
-          <form class="gb-form" id="gb-form" hidden>
-            <p class="gb-me" id="gb-me"></p>
-            <!-- 이름 칸은 주인에게만 보여요 (회원은 닉네임이 자동으로 붙어요) -->
+          <form class="gb-form" id="gb-form">
+            <!-- 회원: 누구 이름으로 쓰는지 + 로그아웃 (script.js가 채워요) -->
+            <div class="gb-me" id="gb-me"></div>
             <label class="sr-only" for="gb-writer">이름</label>
             <input id="gb-writer" name="writer" type="text" placeholder="이름" maxlength="20" hidden>
             <label class="sr-only" for="gb-message">남길 말</label>
@@ -278,11 +310,25 @@
               </label>
               <button class="btn" type="submit">남기기</button>
             </div>
-            <p class="gb-status" id="gb-status" aria-live="polite"></p>
+            <!-- 사람 확인(캡차) 칸: 필요할 때만 잠깐 떠요 -->
+            <div class="captcha-slot" id="gb-captcha"></div>
           </form>
+          <p class="gb-status" id="gb-status" aria-live="polite"></p>
 
           <!-- 손님들이 남긴 글이 여기에 쌓여요 -->
           <div id="gb-list"></div>
+        </section>
+
+        <!-- 타임캡슐 편지 (…/#timecapsule): 정해 둔 날이 돼야 열리는 편지. 메뉴에서는 방명록 안에 있어요 -->
+        <section class="page" id="page-capsule">
+          <h2 class="sec-title">TIME CAPSULE</h2>
+          <div class="gb-switch">
+            <a class="gb-switch-btn" href="#guestbook">방명록</a>
+            <a class="gb-switch-btn" href="#timecapsule" aria-current="page">타임캡슐 편지</a>
+          </div>
+          <p class="hint">정해 둔 날이 돼야 열리는 편지예요. 열리기 전에는 주인도 못 읽어요.</p>
+          <div id="capsule-form"></div>
+          <div id="capsule-list"></div>
         </section>
 
         <!-- 달력: 주인이 넣은 일정 + 디데이 기념일 -->
@@ -461,53 +507,82 @@
 <dialog class="login" id="login" aria-labelledby="login-title">
   <form class="login-inner" id="login-form">
     <h2 class="sec-title" id="login-title">주인 로그인</h2>
-    <label class="field">
-      <span class="field-label">이메일</span>
-      <input class="edit-input" id="login-email" name="email" type="email" autocomplete="username" required>
-    </label>
-    <label class="field">
-      <span class="field-label">비밀번호</span>
-      <input class="edit-input" id="login-password" name="password" type="password" autocomplete="current-password" required>
-    </label>
+    <!-- 1단계: 이메일 · 비밀번호 -->
+    <div class="login-step" id="login-pw-step">
+      <label class="field">
+        <span class="field-label">이메일</span>
+        <input class="edit-input" id="login-email" name="email" type="email" autocomplete="username" required>
+      </label>
+      <label class="field">
+        <span class="field-label">비밀번호</span>
+        <input class="edit-input" id="login-password" name="password" type="password" autocomplete="current-password" required>
+      </label>
+    </div>
+    <!-- 2단계: 인증 앱을 등록해 둔 주인만 — 휴대폰 인증 앱의 숫자 6자리 -->
+    <div class="login-step" id="login-code-step" hidden>
+      <label class="field">
+        <span class="field-label">인증 앱 숫자 6자리</span>
+        <input class="edit-input code-input" id="login-code" name="code" type="text" inputmode="numeric"
+               autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" disabled>
+      </label>
+    </div>
+    <!-- 사람 확인(캡차) 칸: 로그인 쪽 캡차를 켰을 때, 필요하면 잠깐 떠요 -->
+    <div class="captcha-slot" id="login-captcha"></div>
     <p class="login-msg" id="login-msg" aria-live="polite"></p>
     <div class="form-actions">
       <button class="mini-btn" id="login-cancel" type="button">닫기</button>
-      <button class="btn" type="submit">로그인</button>
+      <button class="btn" id="login-submit" type="submit">로그인</button>
     </div>
   </form>
 </dialog>
 
-<!-- 회원 로그인 · 회원가입 창 (방명록 쓰기용, 평소엔 숨어 있어요) -->
+<!-- 회원 창: 로그인 · 회원가입 · 비밀번호 찾기 · 새 비밀번호 · 닉네임 정하기 (방명록 · 댓글 쓰기용)
+     칸은 여기 다 있고, 지금 필요한 칸만 script.js가 보여 줘요 -->
 <dialog class="login" id="member" aria-labelledby="member-title">
   <form class="login-inner" id="member-form">
     <h2 class="sec-title" id="member-title">로그인</h2>
-    <label class="field member-signup-only">
-      <span class="field-label">닉네임 (방명록에 이 이름으로 남아요)</span>
+    <p class="mfa-note" id="member-note"></p>
+    <label class="field" data-field="nick">
+      <span class="field-label">닉네임 (글에 이 이름으로 남아요. 나중에 못 바꿔요)</span>
       <input class="edit-input" id="member-nick" name="nickname" type="text" maxlength="20" autocomplete="nickname">
     </label>
-    <label class="field">
+    <label class="field" data-field="email">
       <span class="field-label">이메일</span>
-      <input class="edit-input" id="member-email" name="email" type="email" autocomplete="username" required>
+      <input class="edit-input" id="member-email" name="email" type="email" autocomplete="username">
     </label>
-    <label class="field">
+    <label class="field" data-field="password">
       <span class="field-label">비밀번호</span>
-      <input class="edit-input" id="member-password" name="password" type="password" minlength="6" autocomplete="current-password" required>
+      <input class="edit-input" id="member-password" name="password" type="password">
     </label>
-    <label class="field member-signup-only">
+    <label class="field" data-field="password2">
       <span class="field-label">비밀번호 한 번 더</span>
-      <input class="edit-input" id="member-password2" name="password2" type="password" minlength="6" autocomplete="new-password">
+      <input class="edit-input" id="member-password2" name="password2" type="password" autocomplete="new-password">
     </label>
+    <div class="captcha-slot" id="member-captcha"></div>
     <p class="login-msg" id="member-msg" aria-live="polite"></p>
+    <div class="member-links">
+      <button class="link-btn" id="member-switch" type="button"></button>
+      <button class="link-btn" id="member-forgot" type="button">비밀번호를 잊었어요</button>
+    </div>
     <div class="form-actions">
-      <button class="link-btn member-switch" id="member-switch" type="button">처음이에요 → 회원가입</button>
       <button class="mini-btn" id="member-cancel" type="button">닫기</button>
       <button class="btn" id="member-submit" type="submit">로그인</button>
     </div>
   </form>
 </dialog>
 
-<!-- 인터넷 저장소(Supabase) 도구 → 주소·키 → 저장 담당 → 화면 담당 순서로 연결해요 -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- 2단계 인증 창 (꾸미기 띠의 "2단계 인증"을 누르면 떠요). 안의 내용은 script.js가 채워요 -->
+<dialog class="login mfa" id="mfa" aria-labelledby="mfa-title">
+  <div class="login-inner">
+    <h2 class="sec-title" id="mfa-title">2단계 인증</h2>
+    <div class="mfa-body" id="mfa-body"></div>
+  </div>
+</dialog>
+
+<!-- 인터넷 저장소(Supabase) 도구 → 주소·키 → 저장 담당 → 화면 담당 순서로 연결해요
+     Supabase 도구(2.120.1)는 주인 로그인 정보를 다루니까, 바깥 CDN 대신 우리 저장소(vendor/supabase)에
+     넣어 둔 파일을 써요. npm 원본과 똑같은지 확인한 파일이에요. 사용 허가: vendor/supabase/LICENSE -->
+<script src="vendor/supabase/supabase-2.120.1.js"></script>
 <script src="config.js"></script>
 <script src="store.js"></script>
 <script src="script.js"></script>

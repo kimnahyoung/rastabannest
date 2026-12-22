@@ -551,7 +551,7 @@ a { color: var(--blue-light); }
 .window, .mini-window, .panel, .address, .win-btn, .rings i,
 .counter, .profile-photo, .bubble, .side-box,
 .box, .stamp, .qa, .photo-card, .thumb, .diary-entry, .post-list, .post-view,
-.gb-form, .gb-entry, .cat-chip, .btn, .mini-btn,
+.gb-form, .gb-gate, .gb-entry, .cat-chip, .btn, .mini-btn,
 .mini-body, .bgm-cover, .bgm-progress, .bgm-ctrl.play, .clicker-stage, .lightbox-inner,
 .ns-char, .ns-photo, .ns-item, .ns-avatar, .ns-say {
   --b: 1px;
@@ -2550,6 +2550,81 @@ button.ns-photo.is-talk { cursor: pointer; }
   background: var(--red);
 }
 
+.gb-me .gb-del { margin-left: 0; }
+
+/* 쓰는 칸 바로 아래에 붙는 안내 말 */
+#gb-status { margin: -8px 0 14px; }
+
+/* ---------- 방명록 · 타임캡슐 오가기 ---------- */
+.gb-switch { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.gb-switch-btn {
+  padding: 5px 14px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: none;
+  background: var(--card);
+  border: 1px solid var(--edge);
+}
+.gb-switch-btn:hover { color: var(--text); border-color: var(--purple-line); }
+.gb-switch-btn[aria-current="page"] { color: #fff; background: var(--blue); border-color: var(--blue); }
+
+/* ---------- 타임캡슐 편지 ---------- */
+.gb-form.capsule-form textarea { min-height: 110px; }
+.capsule-date-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.capsule-date-row .field-label { color: var(--purple-deep); }
+.capsule-form .capsule-date { max-width: 170px; color-scheme: dark; }
+.capsule-quick { display: flex; flex-wrap: wrap; gap: 4px; }
+.capsule-head { margin: 22px 0 10px; font-size: 13px; color: var(--purple); }
+
+/* 잠긴 편지: 봉투 */
+.capsule-envs { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+.capsule-env {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  padding: 14px 8px 10px;
+  text-align: center;
+  background: var(--card);
+  border: 1px dashed var(--purple-line);
+}
+.capsule-env-art { display: block; line-height: 0; margin-bottom: 4px; }
+.capsule-env-art svg { display: block; }
+.capsule-from {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+}
+.capsule-open { margin: 0; font-family: var(--font-ui); font-size: 11px; color: var(--muted); }
+.capsule-dday { margin: 0; font-family: var(--font-ui); font-size: 13px; font-weight: 700; color: var(--neon); }
+.capsule-env .gb-del { margin: 2px 0 0; }
+
+/* 열린 편지: 편지지 */
+.capsule-letters { display: grid; gap: 12px; }
+.capsule-letter { background: var(--card); border: 1px solid var(--edge); border-left: 4px solid var(--blue); }
+.capsule-letter.is-secret { border-left-color: var(--violet); }
+.capsule-letter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 6px 12px;
+  background: var(--sky-soft);
+  border-bottom: 1px solid var(--edge);
+}
+.capsule-letter-head .capsule-from { justify-content: flex-start; }
+.capsule-letter-date { font-family: var(--font-ui); font-size: 11px; color: var(--muted); }
+.capsule-letter-body { margin: 0; padding: 12px; font-size: 13px; line-height: 1.8; white-space: pre-wrap; word-break: break-word; }
+
 .gb-form textarea {
   min-height: 64px;
   resize: vertical;
@@ -2843,6 +2918,7 @@ button.ns-photo.is-talk { cursor: pointer; }
 }
 
 .comment-input[hidden] { display: none; }
+.comment-name-input { flex: 0 1 96px; }
 .comment-msg-input { flex: 1 1 160px; }
 
 /* 로그인 안 한 손님: 댓글은 회원만 */
@@ -2857,6 +2933,10 @@ button.ns-photo.is-talk { cursor: pointer; }
 }
 
 .comment-status:empty { display: none; }
+
+/* 사람 확인(캡차) 칸: 수상할 때만 Cloudflare 체크 칸이 여기 떠요 */
+.captcha-slot { flex-basis: 100%; }
+.captcha-slot:empty { display: none; }
 
 .comment-cnt {
   flex: none;
@@ -3643,7 +3723,9 @@ body.editing .clicker-tip.owner-only { display: block; }
   border-bottom: 1px solid #4a57ff;
 }
 
-.edit-bar #logout { margin-left: auto; color: #dfe1ff; }
+.edit-bar #backup-download { margin-left: auto; }
+.edit-bar .link-btn { color: #dfe1ff; }
+.link-btn:disabled { opacity: 0.5; cursor: wait; }
 
 .edit-bar .btn { --bc: #fff; color: var(--blue); background: var(--card); }
 
@@ -3696,9 +3778,80 @@ body.editing .clicker-tip.owner-only { display: block; }
 .login-inner .sec-title { margin-bottom: 4px; }
 .login-inner .form-actions { margin-top: 4px; }
 
-/* 회원 로그인 · 회원가입 창: 가입 때만 보이는 칸 */
-.login:not(.is-signup) .member-signup-only { display: none; }
-.member-switch { margin-right: auto; }
+/* 로그인 1단계(비밀번호) · 2단계(인증 앱 숫자) 칸 */
+.login-step {
+  display: grid;
+  gap: 10px;
+}
+
+/* 인증 앱 숫자 6자리: 넓게 띄어서 읽기 쉽게 */
+.code-input {
+  font-size: 16px;
+  letter-spacing: 0.4em;
+  text-align: center;
+}
+
+/* 회원 창 */
+.member-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 11px;
+}
+
+/* 2단계 인증 등록 창 */
+.mfa { width: min(92vw, 360px); }
+
+.mfa-body {
+  display: grid;
+  gap: 8px;
+}
+
+.mfa-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.mfa-state {
+  margin: 0;
+  font-weight: bold;
+  color: var(--muted);
+}
+
+.mfa-state.is-on { color: var(--purple-deep); }
+
+.mfa-qr {
+  justify-self: center;
+  width: 180px;
+  height: 180px;
+  padding: 8px;
+  background: #fff;
+  border: 2px solid var(--line);
+  image-rendering: pixelated;
+}
+
+.mfa-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mfa-secret {
+  flex: 1;
+  padding: 4px 6px;
+  font-size: 11px;
+  word-break: break-all;
+  user-select: all;
+  background: var(--purple-soft);
+}
+
+.mfa-form {
+  display: grid;
+  gap: 8px;
+}
 
 /* 로그인한 주인에게만 보이는 글쓰기 버튼 줄 (새 일기, 사진 올리기) */
 .writer-only { display: none; }
