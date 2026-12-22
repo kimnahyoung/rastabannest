@@ -12,3 +12,7 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   Cross-Origin-Opener-Policy: same-origin-allow-popups
+
+# HTML 블록 칸은 홈페이지와 분리돼 있어서, 이 허락이 있어야 글꼴을 가져다 쓸 수 있어요
+/vendor/fonts/*
+  Access-Control-Allow-Origin: *

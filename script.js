@@ -558,7 +558,8 @@ const HtmlBlock = (() => {
     + '<meta name="viewport" content="width=device-width, initial-scale=1">'
     + '<meta name="referrer" content="no-referrer">'
     + '<base target="_blank">'
-    + '<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css">'
+    // 본문 글꼴: 홈페이지와 같은 파일 (vendor/fonts)
+    + `<link rel="stylesheet" href="${new URL('vendor/fonts/pretendard.css', location.href).href}">`
     + '<style>html,body{margin:0;background:transparent}'
     + 'body{display:flow-root;font-family:Pretendard,"Malgun Gothic",sans-serif;font-size:13px;line-height:1.85;color:#ecebf1;word-break:break-word}'
     + 'img{max-width:100%}</style></head><body>';
