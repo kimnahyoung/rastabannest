@@ -74,7 +74,7 @@ const DEFAULTS = {
     ],
   },
   intro: { image: null, bg: null, text: 'CLICK TO ENTER' },  // 처음 들어올 때 뜨는 인트로 화면 (가운데 그림 · 배경 그림 · 문구)
-  pageBg: null,                            // 홈페이지 전체 배경 그림 (사진 id, 없으면 기본 먹색 바탕)
+  pageBg: null,                            // 홈페이지 전체 배경 그림 (사진 id, USE_PAGE_BG 가 켜져 있을 때만)
   myBanner: null,                          // 친구들이 가져가는 내 배너 (사진 id)
   myBannerText: '테스트 중입니다',  // 내 배너 밑 소개 문구
   banners: [],                             // 홈 아래 링크 배너 [{ id, image(사진 id), link, name }]
@@ -83,7 +83,7 @@ const DEFAULTS = {
   calendar: [],                            // 달력 일정 [{ id, date, end, time, title, memo, color, yearly }]
   clicker: { image: null, sound: 'slime' },
   // 홈 환영 칸의 큰 글자: 글자 · 크기(px) · 굵게 · 기울임 · 윤곽선 · 색(blue · white · violet · neon)
-  welcomeTitle: { text: 'ALR-IN', size: 92, bold: true, italic: false, outline: true, color: 'blue' },
+  welcomeTitle: { text: 'ALR-IN', size: 92, bold: true, italic: false, outline: true, color: 'paper' },
   // 메뉴 스토리 동그라미 사진 (페이지 이름: 사진 id, 없으면 번개 표시)
   stories: {
     home: null, profile: null, nostalgia: null, diary: null,
@@ -560,8 +560,9 @@ const HtmlBlock = (() => {
     + '<base target="_blank">'
     // 본문 글꼴: 홈페이지와 같은 파일 (vendor/fonts)
     + `<link rel="stylesheet" href="${new URL('vendor/fonts/pretendard.css', location.href).href}">`
+    + `<link rel="stylesheet" href="${new URL('vendor/fonts/pretendard-jp.css', location.href).href}">`
     + '<style>html,body{margin:0;background:transparent}'
-    + 'body{display:flow-root;font-family:Pretendard,"Malgun Gothic",sans-serif;font-size:13px;line-height:1.85;color:#ecebf1;word-break:break-word}'
+    + 'body{display:flow-root;font-family:"Pretendard JP",Pretendard,"Malgun Gothic",sans-serif;font-size:13px;line-height:1.85;color:#121116;word-break:break-word}'
     + 'img{max-width:100%}</style></head><body>';
   const TAIL = '<script>(function(){var last=0;function send(){var b=document.body;if(!b)return;'
     + 'var h=Math.max(b.scrollHeight,b.getBoundingClientRect().bottom+(parseFloat(getComputedStyle(b).marginBottom)||0));'
@@ -820,11 +821,11 @@ function textIcon(text, className = '') {
   return span;
 }
 
-// 바탕이 어두워서 밝고 또렷한 색만 골랐어요
+// 바탕이 흰색이라 진하고 또렷한 색만 골랐어요
 const TEXT_COLORS = [
-  ['보라', '#c4a3ff'], ['진한 보라', '#a06bff'], ['형광 파랑', '#2ad5ff'], ['파랑', '#8b93ff'],
-  ['분홍', '#f2a3c8'], ['빨강', '#ff6f61'], ['주황', '#f2bf85'], ['초록', '#93d6a8'],
-  ['회색', '#8f8d99'], ['기본 글자색', '#ecebf1'],
+  ['보라', '#7a35e8'], ['진한 보라', '#4c1d95'], ['형광 파랑', '#0086b3'], ['파랑', '#2333ff'],
+  ['분홍', '#d02c78'], ['빨강', '#d6342a'], ['주황', '#b8560a'], ['초록', '#1c7f46'],
+  ['회색', '#6b6a78'], ['기본 글자색', '#121116'],
 ];
 
 // 글자 크기: 브라우저의 font size 1~6 자리를 빌려 쓰고, 바로 px 크기로 바꿔 둬요
@@ -858,7 +859,7 @@ function bodyEditor(existing, placeholder = '내용을 적어요') {
   rich.setAttribute('aria-label', '내용');
   rich.dataset.placeholder = placeholder;
 
-  const area = textArea('', '<div style="color:#c4a3ff">HTML 코드를 적거나 붙여 넣어요</div>', () => {}, 14);
+  const area = textArea('', '<div style="color:#7a35e8">HTML 코드를 적거나 붙여 넣어요</div>', () => {}, 14);
   area.classList.add('code-area');
   area.spellcheck = false;
   area.setAttribute('aria-label', 'HTML 코드');
@@ -1529,7 +1530,6 @@ window.addEventListener('beforeunload', (event) => {
 
 const tabs = document.querySelectorAll('.tab');
 const pages = document.querySelectorAll('.page');
-const contentPanel = document.querySelector('.content-panel');
 
 // 창 위 주소창에 보이는 이름
 const ADDRESS = {
@@ -1569,7 +1569,6 @@ function routeOf(page) {
 // 주소창(진짜·꾸밈 둘 다)을 지금 화면에 맞춰요. 방문 기록은 늘리지 않아요
 function syncAddress() {
   const route = routeOf(currentPage);
-  $('address-page').textContent = route;
   if (location.hash === `#${route}`) return;
   try {
     history.replaceState(history.state, '', `#${route}`);
@@ -1580,13 +1579,14 @@ function syncAddress() {
 
 function showPage(name) {
   currentPage = name;
+  document.body.dataset.page = name;  // 홈과 안쪽 페이지는 배치가 달라요 (design.css)
   tabs.forEach((tab) => {
     tab.setAttribute('aria-current', tab.dataset.page === (TAB_OF[name] || name) ? 'true' : 'false');
   });
   pages.forEach((page) => {
     page.classList.toggle('is-active', page.id === `page-${name}`);
   });
-  contentPanel.scrollTop = 0;
+  window.scrollTo(0, 0);
   syncAddress();
   noteSeen();
 
@@ -2263,7 +2263,8 @@ function showNotice(message) {
 /* 홈 환영 칸의 큰 글자 (WELCOME)
    꾸미기 모드에서 글자 · 크기 · 굵게 · 기울임 · 윤곽선 · 색을 바꿔요. 바꾸는 대로 바로 보여요. */
 const WT_SIZE = { min: 28, max: 140 };
-const WT_COLORS = [['blue', '파랑', '#9aa1ff'], ['white', '흰색', '#ecebf1'], ['violet', '보라', '#c4a3ff'], ['neon', '네온', '#2ad5ff']];
+// 보라 조각 위 글자색 (예전 어두운 디자인에서 고른 색은 흰색으로 보여요). 색은 design.css 의 c-이름 과 같아야 해요
+const WT_COLORS = [['paper', '흰색', '#ffffff'], ['aqua', '네온', '#6fe4ff'], ['lilac', '연보라', '#dccbff'], ['navy', '군청', '#1a1470']];
 
 function welcomeTitleState() {
   const d = DEFAULTS.welcomeTitle;
@@ -2923,7 +2924,7 @@ async function makePhotoView(photo) {
   const go = (i) => {
     photoView = state.photos[i].id;
     renderGallery();
-    contentPanel.scrollTop = 0;
+    window.scrollTo(0, 0);
   };
   const prev = button('◀ 이전', 'mini-btn', () => go(index - 1));
   prev.disabled = index <= 0;
@@ -3557,11 +3558,13 @@ async function renderIntroSetting() {
 }
 
 // 홈페이지 전체 배경 그림: 화면 뒤에 꽉 차게 깔려서 창 사이 틈과 바깥으로 보여요 (스크롤해도 그대로)
+// 지금 디자인은 단색 흰 바탕이라 꺼 뒀어요 (올려 둔 그림은 저장소에 그대로 있어요). true 로 바꾸면 다시 보여요
+const USE_PAGE_BG = false;
 let pageBgTurn = 0;
 
 async function applyPageBg() {
   const turn = ++pageBgTurn;
-  const id = state.pageBg;
+  const id = USE_PAGE_BG ? state.pageBg : null;
   const url = id ? await Store.photoURL(id) : '';
   if (turn !== pageBgTurn) return;  // 그 사이에 또 바뀌었으면 그만
   const box = $('page-bg');
@@ -3583,8 +3586,8 @@ async function renderPageBgSetting() {
   const sec = $('page-bg-setting');
   const box = $('page-bg-edit');
   const turn = ++pageBgSettingTurn;
-  sec.hidden = !editing;
-  if (!editing) {
+  sec.hidden = !editing || !USE_PAGE_BG;
+  if (sec.hidden) {
     box.replaceChildren();
     return;
   }
@@ -3597,7 +3600,7 @@ async function renderPageBgSetting() {
   });
   if (turn !== pageBgSettingTurn || !editing) return;
   box.replaceChildren(row, el('p', 'banner-tip', state.pageBg
-    ? '올린 그림이 홈페이지 전체 뒤에 꽉 차게 깔려요. 지우면 기본 먹색 바탕으로 돌아가요.'
+    ? '올린 그림이 홈페이지 전체 뒤에 꽉 차게 깔려요. 지우면 흰 바탕으로 돌아가요.'
     : '그림을 올리면 홈페이지 전체 뒤에 꽉 차게 깔려요 (창 사이 틈과 바깥으로 보여요). 움직이는 GIF도 돼요.'));
 }
 
@@ -5552,8 +5555,8 @@ function yearsLater(iso, n) {
 function envelopeArt(byOwner) {
   const seal = byOwner ? '#2ad5ff' : '#8f4dff';
   const span = el('span', 'capsule-env-art');
-  span.innerHTML = TT.html(`<svg viewBox="0 0 60 42" width="60" height="42" fill="none" stroke="#9aa1ff" stroke-width="1.5" stroke-linejoin="round">
-    <path d="M1 1h58v40H1z" fill="#1b1a20"/><path d="M1 1l29 22L59 1M1 41l21-24M59 41L38 17"/>
+  span.innerHTML = TT.html(`<svg viewBox="0 0 60 42" width="60" height="42" fill="none" stroke="#2333ff" stroke-width="1.5" stroke-linejoin="round">
+    <path d="M1 1h58v40H1z" fill="#e5e2f6"/><path d="M1 1l29 22L59 1M1 41l21-24M59 41L38 17"/>
     <path d="M33 13L22 26h7l-3 10 12-14h-7z" fill="${seal}" stroke="#fff" stroke-width="1"/></svg>`);  // 우리가 만든 그림이라 안전해요
   span.setAttribute('aria-hidden', 'true');
   return span;

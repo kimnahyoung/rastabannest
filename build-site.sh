@@ -8,7 +8,7 @@ set -eu
 rm -rf dist
 mkdir dist
 
-cp index.html html-block.html config.js store.js script.js style.css _headers dist/
+cp index.html html-block.html config.js store.js script.js style.css design.css _headers dist/
 cp -R vendor dist/vendor
 
 echo "dist 에 담은 파일 (글꼴 $(find dist/vendor/fonts -type f | wc -l)개는 빼고 보여요):"
