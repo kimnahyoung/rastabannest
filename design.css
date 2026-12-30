@@ -556,6 +556,14 @@ body:has(.intro.is-leaving) { overflow: clip visible; }
 .clicker-window > :not(.clicker-ring) { position: relative; z-index: 1; }
 .clicker-ring { position: absolute; z-index: 0; box-sizing: border-box; border: 0 solid #2333ff; border-radius: 50%; translate: -50% -50%; pointer-events: none; }
 
+/* 커서 물결 (script.js cursorRing) */
+.cursor-ring { position: fixed; z-index: 1000; }
+.cursor-ring.is-light { border-color: #fff; }
+.mo-move .cursor-ring.is-last { view-transition-name: ring; }
+::view-transition-group(ring) { animation: none; z-index: 10; }
+::view-transition-old(ring) { animation: none; opacity: 0; }
+::view-transition-new(ring) { animation: none; opacity: 1; }
+
 /* 페이지 이동: 이름이 같은 조각끼리 새 자리로 미끄러져요 */
 .mo-move body[data-page="home"] .site-title span:first-child, .mo-move body:not([data-page="home"]) .site-title { view-transition-name: t1; }
 .mo-move body[data-page="home"] .site-title span:last-child { view-transition-name: t2; }

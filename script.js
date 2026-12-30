@@ -7423,6 +7423,41 @@ function movePage(from, to, swap) {
   });
 }
 
+/* 커서 물결: 어디를 누르든 누른 자리에서 작은 물결이 퍼져요.
+   클릭 미 조각 안은 원래 있던 큰 물결(spawnRing)이 맡고, 파랑·보라 조각과 인트로 위에서는 흰 물결이에요. */
+const RING_LIGHT = '.site-title, .welcome, .dday-window, .intro, .btn, #lightbox';
+
+function cursorRing(event) {
+  if (moStill() || !(event.target instanceof Element) || event.target.closest('.clicker-stage')) return;
+  // 창(dialog)이 떠 있으면 그 안에 넣어야 창 위에 보여요
+  const host = event.target.closest('dialog[open]') || document.body;
+  const ring = el('span', 'clicker-ring cursor-ring');
+  ring.setAttribute('aria-hidden', 'true');
+  ring.classList.toggle('is-light', !!event.target.closest(RING_LIGHT));
+  ring.style.left = `${event.clientX}px`;
+  ring.style.top = `${event.clientY}px`;
+  // 메뉴를 눌러 조각들이 움직이는 동안에도 맨 위에 보이게, 이름은 가장 새 물결 하나에만
+  document.querySelectorAll('.cursor-ring').forEach((old) => old.classList.remove('is-last'));
+  ring.classList.add('is-last');
+  host.append(ring);
+  ring.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 440, delay: 160, fill: 'forwards' });  // 끝은 스르르
+  ring.animate([
+    { width: '10px', height: '10px', borderWidth: '5px' },
+    { width: '84px', height: '84px', borderWidth: '2px' },
+  ], { duration: 620, easing: MO_OUT, fill: 'forwards' }).finished
+    .then(() => moTransition?.finished)  // 조각들이 움직이는 중이면 끝난 다음에 치워요
+    .catch(() => {})
+    .then(() => ring.remove());
+}
+
+// 마우스는 누르는 순간, 손가락은 뗄 때 (화면을 밀어 넘길 때는 안 나와요)
+document.addEventListener('pointerdown', (event) => {
+  if (event.pointerType === 'mouse' && event.button === 0) cursorRing(event);
+}, { capture: true, passive: true });
+document.addEventListener('pointerup', (event) => {
+  if (event.pointerType !== 'mouse') cursorRing(event);
+}, { capture: true, passive: true });
+
 // 홈 프로필 사진: 마우스를 올리면 사진이 살짝 커지고 마우스를 따라 움직여요
 document.querySelector('.profile-photo-wrap').addEventListener('pointermove', (event) => {
   if (event.pointerType !== 'mouse' || moStill()) return;
