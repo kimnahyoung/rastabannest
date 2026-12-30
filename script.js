@@ -7423,7 +7423,7 @@ function movePage(from, to, swap) {
   });
 }
 
-/* 커서 물결: 어디를 누르든 누른 자리에서 작은 물결이 퍼져요.
+/* 커서 물결: 어디를 누르든 누른 자리에서 물결이 클릭 미 조각만큼 크게 퍼져요.
    클릭 미 조각 안은 원래 있던 큰 물결(spawnRing)이 맡고, 파랑·보라 조각과 인트로 위에서는 흰 물결이에요. */
 const RING_LIGHT = '.site-title, .welcome, .dday-window, .intro, .btn, #lightbox';
 
@@ -7440,11 +7440,11 @@ function cursorRing(event) {
   document.querySelectorAll('.cursor-ring').forEach((old) => old.classList.remove('is-last'));
   ring.classList.add('is-last');
   host.append(ring);
-  ring.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 440, delay: 160, fill: 'forwards' });  // 끝은 스르르
+  ring.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 560, delay: 240, fill: 'forwards' });  // 끝은 스르르
   ring.animate([
-    { width: '10px', height: '10px', borderWidth: '5px' },
-    { width: '84px', height: '84px', borderWidth: '2px' },
-  ], { duration: 620, easing: MO_OUT, fill: 'forwards' }).finished
+    { width: '24px', height: '24px', borderWidth: '12px' },
+    { width: '340px', height: '340px', borderWidth: '2px' },
+  ], { duration: 800, easing: MO_OUT, fill: 'forwards' }).finished
     .then(() => moTransition?.finished)  // 조각들이 움직이는 중이면 끝난 다음에 치워요
     .catch(() => {})
     .then(() => ring.remove());
