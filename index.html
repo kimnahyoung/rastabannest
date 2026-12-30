@@ -66,7 +66,8 @@
   <link rel="stylesheet" href="design.css">
 </head>
 <!-- data-page: 지금 보고 있는 페이지 이름 (script.js 의 showPage 가 바꿔요. 홈만 배치가 달라요) -->
-<body data-page="home">
+<!-- mo-wait: 시작 움직임을 준비하는 아주 잠깐 동안 화면을 숨겨 둬요 (script.js 의 "17-1. 움직임"이 떼요) -->
+<body data-page="home" class="mo-wait">
 
 <!-- 홈페이지 전체 배경 그림 (지금 디자인은 단색 흰 바탕이라 꺼 뒀어요. 다시 켜기: script.js 의 USE_PAGE_BG) -->
 <div class="page-bg" id="page-bg" aria-hidden="true"></div>
@@ -376,6 +377,8 @@
         <!-- 번개 표시 (꾸미기) -->
         <i class="win-btn bolt" aria-hidden="true"><svg viewBox="0 0 12 16"><path d="M6 0L1 9h4l-2 7 8-10H7l3-6z"/></svg></i>
         <span class="bgm-label">MINI BGM</span>
+        <!-- 음악이 나오는 동안 춤추는 작은 막대 -->
+        <span class="bgm-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       </div>
       <div class="mini-body bgm-body">
         <!-- 지금 곡: 작은 표지 + 제목·가수 -->

@@ -424,3 +424,186 @@ body.editing .owner-name .inline-input { width: 100%; max-width: none; text-alig
 @media (max-width: 820px) { body.editing .scene > .profile-photo-wrap.profile-photo-wrap { height: auto; } }
 /* 홈 오른쪽 아래: 바로가기는 위, 주인 로그인은 아래 */
 @media (min-width: 821px) { body[data-page="home"]:not(.editing) .scene .quick-links { align-self: start; } }
+
+/* ---------- 6. 움직임 ----------
+   언제 움직일지는 script.js "17-1. 움직임"이 정해요. 여기는 모양 · 순서 · 빠르기.
+   · 들어올 때 --out (빠르게 와서 부드럽게 멈춤), 자리를 옮길 때 --move. 이 두 가지만 써요
+   · 화면 전체가 번쩍이거나 배경이 움직이는 효과는 쓰지 않아요 */
+:root { --out: cubic-bezier(.16,1,.3,1); --move: cubic-bezier(.65,0,.35,1); --mo-hold: 0ms; }
+
+/* 시작 준비 (script.js 가 못 돌아도 6초 뒤에는 보여요) */
+body.mo-wait .scene { visibility: hidden; animation: mo-show 0s 6s forwards; }
+@keyframes mo-show { to { visibility: visible; } }
+
+/* 글자 · 숫자 하나씩 움직이기 */
+[data-moving] { position: relative; -webkit-text-fill-color: transparent; }
+.mo-char, .mo-char > i { font-style: inherit; font-weight: inherit; }
+.mo-char { position: absolute; display: block; white-space: pre; clip-path: inset(0 -.25em); -webkit-text-fill-color: currentColor; pointer-events: none; }
+.mo-char.is-num { clip-path: inset(17% -.1em 15%); }
+.mo-char > i { display: block; will-change: transform; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 시작 1: 색 조각이 저마다 다른 쪽에서 펼쳐져요 */
+  @keyframes mo-from-left { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+  @keyframes mo-from-right { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
+  @keyframes mo-from-top { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+  @keyframes mo-from-bottom { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+  @keyframes mo-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+  .mo-open :is(.site-title span, .counter, .tabs, .welcome, .side-stack.side-stack > .mini-window) { animation: .7s var(--out) calc(var(--mo-hold) + var(--d, 0ms)) both; }
+  .mo-open .site-title span:first-child { animation-name: mo-from-left; }
+  .mo-open .site-title span:last-child { animation-name: mo-from-right; --d: 110ms; }
+  .mo-open .counter { animation-name: mo-from-top; --d: 200ms; }
+  .mo-open .tabs { animation-name: mo-from-top; --d: 280ms; }
+  .mo-open .welcome { animation-name: mo-from-left; --d: 260ms; }
+  .mo-open .side-stack.side-stack > .bgm-window { animation-name: mo-from-left; --d: 340ms; }
+  .mo-open .side-stack.side-stack > .dday-window { animation-name: mo-from-bottom; --d: 420ms; }
+  .mo-open .side-stack.side-stack > .clicker-window { animation-name: mo-from-right; --d: 500ms; }
+  /* 시작 2: 내용 채우기 */
+  .mo-open :is(.profile-photo-wrap, .name-block, .bubble, .welcome > *, .mini-body, .home-grid .sec-title, .news li, .thumb, .side-box, .quick-links, .side-foot) { opacity: 0; }
+  .mo-open.mo-fill :is(.name-block, .bubble, .welcome > *, .mini-body, .home-grid .sec-title, .news li, .side-box, .quick-links, .side-foot) { animation: mo-rise .6s var(--out) var(--d, 0ms) both; }
+  .mo-open.mo-fill .profile-photo-wrap { opacity: 1; animation: mo-from-bottom .9s var(--out) both; }
+  .mo-open.mo-fill .profile-photo img { animation: mo-settle 1.4s var(--out) both; }
+  @keyframes mo-settle { from { transform: scale(1.16); } to { transform: none; } }
+  .mo-fill .name-block { --d: 60ms; }
+  .mo-fill .bubble { --d: 130ms; }
+  .mo-fill .welcome > .free-text { --d: 160ms; }
+  .mo-fill .dday-window .mini-body { --d: 60ms; }
+  .mo-fill .clicker-window .mini-body { --d: 120ms; }
+  .mo-fill .news li { --d: 180ms; }
+  .mo-fill .news li:nth-child(2) { --d: 230ms; }
+  .mo-fill .news li:nth-child(3) { --d: 280ms; }
+  .mo-fill .news li:nth-child(4) { --d: 330ms; }
+  .mo-fill .news li:nth-child(5) { --d: 380ms; }
+  .mo-fill :is(.side-box, .home-grid > div:nth-child(2) .sec-title) { --d: 260ms; }
+  .mo-fill :is(.quick-links, .side-foot) { --d: 420ms; }
+  .mo-open.mo-fill .thumb { opacity: 1; animation: mo-from-bottom .8s var(--out) var(--d, 300ms) both; }
+  .mo-fill .thumb:nth-child(2) { --d: 370ms; }
+  .mo-fill .thumb:nth-child(3) { --d: 440ms; }
+  .mo-fill .thumb:nth-child(4) { --d: 510ms; }
+
+  /* 인트로 막은 위로 걷혀요 */
+  .intro.intro.is-leaving { pointer-events: none; animation: mo-curtain .6s var(--move) both; }
+  @keyframes mo-curtain { from { clip-path: inset(0); } to { clip-path: inset(0 0 100% 0); } }
+
+  /* ALR-IN 큰 글자: 윤곽선 안이 채워진 채로 나타났다가 비워지고, 마우스를 올리면 다시 채워져요 */
+  .welcome-title { position: relative; }
+  body:not(.editing) .welcome-title:not(.is-fill)::after { content: attr(data-text) / ''; position: absolute; inset: 0; padding: inherit; color: var(--wt-color); -webkit-text-stroke: 0; clip-path: inset(0 100% -10% 0); transition: clip-path .6s var(--move); pointer-events: none; }
+  body:not(.editing) .welcome:hover .welcome-title:not(.is-fill)::after { clip-path: inset(0 0 -10% 0); }
+  .mo-open.mo-fill .welcome-title:not(.is-fill)::after { animation: mo-drain 1.7s var(--move) both; }
+  @keyframes mo-drain { 0%, 35% { clip-path: inset(0 0 -10% 0); } 100% { clip-path: inset(0 0 -10% 100%); } }
+
+  /* 메뉴: 올리면 번개가 한 바퀴 돌고 이름이 살짝 비켜나요 */
+  .story-label { transition: transform .35s var(--out); }
+  .story-ring { transition: rotate .6s var(--out); }
+  @media (hover: hover) {
+    .tab:hover .story-label { transform: translateX(4px); }
+    .tab:hover .story-ring { rotate: 360deg; }
+  }
+
+  /* 프로필 사진: 마우스를 따라 살짝 */
+  .profile-photo img { transition: transform .7s var(--out); }
+  @media (hover: hover) {
+    body[data-page="home"]:not(.editing) .profile-photo-wrap:hover img { transform: scale(1.06) translate(calc(var(--px, 0) * -2.6%), calc(var(--py, 0) * -2.6%)); }
+  }
+
+  /* 소식 줄: 파란 선이 왼쪽부터 그어져요 */
+  .news li { position: relative; }
+  .news li::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: #2333ff; transform: scaleX(0); transform-origin: 100% 50%; transition: transform .5s var(--out); }
+  .news .news-link { transition: transform .4s var(--out); }
+  @media (hover: hover) {
+    .news li:hover::after { transform: none; transform-origin: 0 50%; }
+    .news li:hover .news-link { transform: translateX(6px); }
+    .news li:hover .date { color: #2333ff; }
+  }
+
+  /* 사진: 칸 크기는 그대로, 안의 사진만 커져요 */
+  .thumb img, .photo-card .photo-media { transition: transform .7s var(--out), clip-path .7s var(--out); clip-path: inset(0); }
+  @media (hover: hover) {
+    .photo-card:hover .photo-media, .thumb:hover img { opacity: 1; }
+    .thumb:hover img, .photo-card:not(.is-editing):hover .photo-media { transform: scale(1.06); clip-path: inset(2.83%); }
+  }
+
+  /* 디데이 하트: 천천히 두근 */
+  .dday-heart { animation: mo-beat 2.4s ease-in-out infinite; }
+  @keyframes mo-beat { 0%, 36%, 100% { scale: 1; } 10% { scale: 1.16; } 20% { scale: 1.02; } 28% { scale: 1.1; } }
+
+  /* 클릭 미: 가만히 두면 가끔 까딱 */
+  .clicker-default, .clicker-img { animation: mo-nudge 5.5s ease-in-out infinite; transform-origin: 50% 90%; }
+  .clicker-stage:active :is(.clicker-default, .clicker-img) { animation: none; }
+  @keyframes mo-nudge { 0%, 84%, 100% { rotate: 0deg; } 87% { rotate: -9deg; } 91% { rotate: 7deg; } 95% { rotate: -3deg; } }
+
+  /* 음악 막대 */
+  .bgm-window.is-playing .bgm-eq i { animation: mo-eq .9s ease-in-out infinite alternate; }
+  .bgm-window.is-playing .bgm-eq i:nth-child(2) { animation-duration: .62s; animation-delay: -.3s; }
+  .bgm-window.is-playing .bgm-eq i:nth-child(3) { animation-duration: .74s; animation-delay: -.5s; }
+  .bgm-window.is-playing .bgm-eq i:nth-child(4) { animation-duration: .54s; animation-delay: -.2s; }
+  @keyframes mo-eq { from { transform: scaleY(.2); } to { transform: scaleY(1); } }
+
+  .btn, .mini-btn { transition: translate .25s var(--out); }
+  .btn:active, .mini-btn:active { translate: 0 1px; }
+}
+
+/* 인트로가 걷히는 동안 스크롤바가 끼어들어 화면이 밀리지 않게 */
+body:has(.intro.is-leaving) { overflow: clip visible; }
+
+/* 음악 막대: 멈춰 있을 땐 낮은 점 네 개 */
+.bgm-window .window-bar { display: flex; align-items: center; justify-content: space-between; }
+.bgm-eq { display: flex; align-items: flex-end; gap: 2px; height: 12px; }
+.bgm-eq i { width: 3px; height: 100%; background: #2333ff; transform: scaleY(.2); transform-origin: 50% 100%; }
+
+/* 클릭 미 물결 */
+.side-stack.side-stack > .clicker-window { position: relative; overflow: clip; }
+.clicker-window > :not(.clicker-ring) { position: relative; z-index: 1; }
+.clicker-ring { position: absolute; z-index: 0; box-sizing: border-box; border: 0 solid #2333ff; border-radius: 50%; translate: -50% -50%; pointer-events: none; }
+
+/* 페이지 이동: 이름이 같은 조각끼리 새 자리로 미끄러져요 */
+.mo-move body[data-page="home"] .site-title span:first-child, .mo-move body:not([data-page="home"]) .site-title { view-transition-name: t1; }
+.mo-move body[data-page="home"] .site-title span:last-child { view-transition-name: t2; }
+.mo-move .tabs { view-transition-name: nav; }
+.mo-move body[data-page="home"] .counter { view-transition-name: cnt; }
+.mo-move .bgm-window { view-transition-name: bgm; }
+.mo-move .dday-window { view-transition-name: day; }
+.mo-move .clicker-window { view-transition-name: clk; }
+.mo-move body[data-page="home"] .profile-photo-wrap { view-transition-name: pho; }
+.mo-move body[data-page="home"] .welcome { view-transition-name: wel; }
+.mo-move body[data-page="home"] .home-grid > div:first-child { view-transition-name: new; }
+.mo-move body[data-page="home"] .home-grid > div:nth-child(2) { view-transition-name: pic; }
+.mo-move body:not([data-page="home"]) .content-panel { view-transition-name: main; }
+/* 휴대폰은 제목이 한 덩어리라 통째로 옮겨요 */
+@media (max-width: 820px) {
+  .mo-move body[data-page] .site-title.site-title { view-transition-name: t1; }
+  .mo-move body[data-page] .site-title.site-title span { view-transition-name: none; }
+}
+::view-transition-group(*) { animation-duration: .6s; animation-timing-function: var(--move); }
+::view-transition-old(*), ::view-transition-new(*) { animation-duration: .28s; }
+::view-transition-image-pair(*) { overflow: clip; }
+::view-transition-group(t1), ::view-transition-group(t2), ::view-transition-group(day) { background: #2333ff; }
+::view-transition-group(nav), ::view-transition-group(bgm) { background: #e5e2f6; }
+::view-transition-group(clk) { background: #2ad5ff; }
+/* 크기가 많이 달라지는 조각은 늘이지 않고 왼쪽 위에 맞춰요 */
+::view-transition-old(nav), ::view-transition-new(nav), ::view-transition-old(t1), ::view-transition-new(t1), ::view-transition-old(day), ::view-transition-new(day), ::view-transition-old(clk), ::view-transition-new(clk), ::view-transition-old(bgm), ::view-transition-new(bgm), ::view-transition-old(main), ::view-transition-new(main) { width: 100%; height: 100%; object-fit: none; object-position: 0 0; }
+/* 위젯은 처음부터 새 모습으로 옮겨 가요 (옛 모습과 겹치면 잔상처럼 보여요) */
+::view-transition-old(bgm), ::view-transition-old(day), ::view-transition-old(clk) { animation: none; opacity: 0; }
+::view-transition-new(bgm), ::view-transition-new(day), ::view-transition-new(clk) { animation: none; opacity: 1; mix-blend-mode: normal; }
+/* 제목과 메뉴는 옛 글자가 먼저 빠지고 새 글자가 들어와요 */
+::view-transition-old(t1), ::view-transition-old(nav) { animation: mo-gone .12s linear both; }
+::view-transition-new(t1), ::view-transition-new(nav) { animation: mo-in .26s linear .2s both; }
+@keyframes mo-in { from { opacity: 0; } to { opacity: 1; } }
+/* 안쪽 내용은 스스로 올라오니까(script.js enterPage) 옛 내용만 얼른 비켜요 */
+::view-transition-old(main) { animation: mo-gone .16s linear both; }
+::view-transition-new(main) { animation: none; }
+@keyframes mo-gone { to { opacity: 0; } }
+/* 홈에만 있는 조각: 나갈 땐 접히고 들어올 땐 펼쳐져요 */
+::view-transition-old(t2):only-child, ::view-transition-old(wel):only-child { animation: mo-fold-left .34s var(--move) both; }
+::view-transition-old(pho):only-child, ::view-transition-old(cnt):only-child { animation: mo-fold-up .34s var(--move) both; }
+::view-transition-new(t2):only-child, ::view-transition-new(wel):only-child { animation: mo-open-left .6s var(--out) .22s both; }
+::view-transition-new(cnt):only-child, ::view-transition-new(pho):only-child { animation: mo-open-up .7s var(--out) .18s both; }
+::view-transition-old(new):only-child, ::view-transition-old(pic):only-child { animation: mo-gone .16s linear both; }
+::view-transition-new(new):only-child, ::view-transition-new(pic):only-child { animation: mo-come .5s var(--out) .44s both; }
+/* t2 · 사진은 접히는 동안 바탕색이 남지 않게 */
+::view-transition-group(t2) { background: none; }
+@keyframes mo-fold-left { to { clip-path: inset(0 100% 0 0); } }
+@keyframes mo-fold-up { to { clip-path: inset(0 0 100% 0); } }
+@keyframes mo-open-left { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes mo-open-up { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+@keyframes mo-come { from { opacity: 0; transform: translateY(20px); } }

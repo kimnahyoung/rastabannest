@@ -1578,7 +1578,20 @@ function syncAddress() {
 }
 
 function showPage(name) {
+  const from = currentPage;
   currentPage = name;
+  syncAddress();
+  noteSeen();
+  movePage(from, name, () => {
+    paintPage(name);
+    window.scrollTo(0, 0);
+    centerStory(name);
+    scrollToDiaryFocus();
+  });
+}
+
+// 화면에 보이는 페이지와 불 들어온 메뉴만 바꿔요
+function paintPage(name) {
   document.body.dataset.page = name;  // 홈과 안쪽 페이지는 배치가 달라요 (design.css)
   tabs.forEach((tab) => {
     tab.setAttribute('aria-current', tab.dataset.page === (TAB_OF[name] || name) ? 'true' : 'false');
@@ -1586,11 +1599,10 @@ function showPage(name) {
   pages.forEach((page) => {
     page.classList.toggle('is-active', page.id === `page-${name}`);
   });
-  window.scrollTo(0, 0);
-  syncAddress();
-  noteSeen();
+}
 
-  // 휴대폰처럼 스토리 줄이 옆으로 넘칠 때: 불 들어온 동그라미가 가운데 오게 옆으로만 밀어요
+// 휴대폰처럼 스토리 줄이 옆으로 넘칠 때: 불 들어온 동그라미가 가운데 오게 옆으로만 밀어요
+function centerStory(name) {
   const nav = document.querySelector('.tabs');
   const story = document.querySelector(`.story[data-story="${TAB_OF[name] || name}"]`);
   if (nav && story && nav.scrollWidth > nav.clientWidth) {
@@ -2286,6 +2298,7 @@ function paintWelcomeTitle() {
   const w = welcomeTitleState();
   const title = $('welcome-title');
   title.textContent = w.text;
+  title.dataset.text = w.text;  // 윤곽선 글자 안을 채우는 움직임이 같은 글자를 써요 (design.css 6번)
   title.style.setProperty('--wt-size', `${w.size}px`);
   title.style.setProperty('--wt-stroke', `${Math.max(1, Math.round((w.size / 46) * 10) / 10)}px`);
   title.classList.toggle('is-light', !w.bold);
@@ -3418,10 +3431,21 @@ async function openIntro() {
   intro.focus({ preventScroll: true });
 }
 
+// 인트로를 닫으면 막이 위로 걷히고, 그 뒤에서 홈의 색 조각이 맞춰져요
 function closeIntro() {
   introOpen = false;
-  intro.hidden = true;
-  intro.classList.remove('is-ready');
+  const done = () => {
+    intro.hidden = true;
+    intro.classList.remove('is-ready', 'is-leaving');
+  };
+  if (moStill() || !intro.classList.contains('is-ready')) {
+    done();
+    startOpening();
+    return;
+  }
+  intro.classList.add('is-leaving');
+  setTimeout(() => { if (!introOpen) done(); }, 620);
+  startOpening(220);
 }
 
 function enterHome() {
@@ -5791,6 +5815,8 @@ async function countVisit() {
     if (isNew) localStorage.setItem('rastabannest:lastVisit', today);
     $('today-count').textContent = visits.today;
     $('total-count').textContent = visits.total;
+    rollNumber($('today-count'));
+    rollNumber($('total-count'), 120);
   } catch {
     // 숫자를 못 불러와도 홈페이지는 그대로 보여요
   }
@@ -6146,6 +6172,7 @@ function prevTrack() {
 function updatePlayButton() {
   const b = $('bgm-play');
   b.textContent = bgmPlaying ? '❚❚' : '▶';
+  b.closest('.bgm-window').classList.toggle('is-playing', bgmPlaying);
   b.setAttribute('aria-label', bgmPlaying ? '멈춤' : '재생');
 }
 
@@ -6549,6 +6576,7 @@ function tickDdayClock() {
   }
   const t = ddayNow(c.start);
   ['days', 'h', 'm', 's', 'cs'].forEach((k) => {
+    if (c[k].dataset.moving) return;  // 숫자가 굴러가는 중이면 끝난 다음에 맞춰요
     if (c[k].textContent !== t[k]) c[k].textContent = t[k];
   });
   requestAnimationFrame(tickDdayClock);
@@ -7097,6 +7125,21 @@ function spawnBits(stage, x, y, sound) {
   }
 }
 
+// 누른 자리에서 동그란 물결이 하늘색 조각 끝까지 퍼져요
+function spawnRing(stage, x, y) {
+  const tile = stage.closest('.clicker-window');
+  const box = tile.getBoundingClientRect();
+  const ring = el('span', 'clicker-ring');
+  ring.setAttribute('aria-hidden', 'true');
+  ring.style.left = `${x - box.left}px`;
+  ring.style.top = `${y - box.top}px`;
+  tile.append(ring);
+  ring.animate([
+    { width: '30px', height: '30px', borderWidth: '15px' },
+    { width: '340px', height: '340px', borderWidth: '0px' },
+  ], { duration: 720, easing: MO_OUT, fill: 'forwards' }).onfinish = () => ring.remove();
+}
+
 function updateClickCount() {
   $('clicker-count').textContent = clickCount ? `꾹꾹 ${clickCount.toLocaleString()}` : '';
 }
@@ -7115,6 +7158,7 @@ function pressClicker(point, sound = clickerSound(), counted = true) {
     const x = point ? point.x - rect.left : rect.width / 2;
     const y = point ? point.y - rect.top : rect.height / 2;
     spawnBits(stage, x, y, sound);
+    spawnRing(stage, rect.left + x, rect.top + y);
   }
 
   if (counted) {
@@ -7201,6 +7245,191 @@ armButton($('clicker-photo-remove'), '정말?', async () => {
   state.clicker.image = null;
   if (await saveNow('clicker')) Store.removePhoto(old);
   renderClicker();
+});
+
+
+/* ---------- 17-1. 움직임 ----------
+   · 시작: 색 조각이 하나씩 펼쳐지고 → 제목 글자가 올라오고 → 내용과 숫자가 채워져요 (한 번 들어올 때 한 번만)
+   · 페이지 이동: 조각들이 새 자리로 미끄러져 가요 (브라우저의 View Transitions. 없는 브라우저는 바로 바뀌어요)
+   · 꾸미기 모드이거나, 컴퓨터·휴대폰 설정에서 "동작 줄이기"를 켠 사람에게는 움직이지 않아요
+   모양과 순서는 design.css 6번, 여기는 언제 움직일지와 글자·숫자만 맡아요. */
+
+const MO_OUT = 'cubic-bezier(.16, 1, .3, 1)';
+const moReduce = matchMedia('(prefers-reduced-motion: reduce)');
+const moStill = () => moReduce.matches || editing;
+
+let moState = 'wait';    // wait 준비 → open 조각 펼치기 → fill 내용 채우기 → done 끝
+let moLoaded = false;    // 저장된 내용이 화면에 다 그려졌는지
+let moTimer = null;
+let moTransition = null;
+
+/* 글자를 하나씩 움직여요. 원래 글자는 그 자리에 투명하게 두고 똑같은 자리에 겹친 글자만 움직여서
+   배치가 흔들리지 않고, 화면 읽기 프로그램도 원래 글자를 그대로 읽어요. */
+function overlayChars(node) {
+  const text = node.firstChild;
+  if (node.dataset.moving || !text || text.nodeType !== Node.TEXT_NODE) return null;
+  const base = node.getBoundingClientRect();
+  if (!base.width) return null;
+  const range = document.createRange();
+  const chars = [...text.data].flatMap((char, i) => {
+    range.setStart(text, i);
+    range.setEnd(text, i + 1);
+    const box = range.getBoundingClientRect();
+    if (!char.trim() || !box.width) return [];
+    const slot = el('i', 'mo-char');  // span 이면 제목 조각(.site-title span)의 파란 바탕이 글자마다 붙어요
+    slot.setAttribute('aria-hidden', 'true');
+    slot.style.cssText = `left:${box.left - base.left}px;top:${box.top - base.top}px;height:${box.height}px;line-height:${box.height}px`;
+    const inner = el('i', '', char);
+    slot.append(inner);
+    return [{ char, slot, inner, height: box.height }];
+  });
+  if (!chars.length) return null;
+  node.dataset.moving = '1';
+  node.append(...chars.map((c) => c.slot));
+  const clear = () => {
+    chars.forEach((c) => c.slot.remove());
+    delete node.dataset.moving;
+  };
+  return { chars, clear };
+}
+
+// 글자가 아래에서 하나씩 올라와요
+function riseText(node, delay = 0, step = 30) {
+  const over = node && overlayChars(node);
+  if (!over) return;
+  Promise.all(over.chars.map((c, i) => c.inner.animate(
+    [{ transform: 'translateY(105%)' }, { transform: 'none' }],
+    { duration: 760, delay: delay + i * step, easing: MO_OUT, fill: 'both' },
+  ).finished)).catch(() => {}).then(over.clear);
+}
+
+// 숫자가 굴러서 제자리에 멈춰요
+function rollNumber(node, delay = 0) {
+  if (moStill() || document.hidden || !node || currentPage !== 'home') return;
+  if (moState === 'wait' || moState === 'open') return;  // 시작할 때는 fillIn 이 불러요
+  const over = overlayChars(node);
+  if (!over) return;
+  Promise.all(over.chars.map((c, i) => {
+    if (!/\d/.test(c.char)) return null;
+    const steps = 6 + i * 3;
+    c.slot.classList.add('is-num');
+    const column = Array.from({ length: steps + 1 }, (_, k) => String((Number(c.char) + steps * 9 + k) % 10));
+    c.inner.textContent = column.join('\n');
+    return c.inner.animate(
+      [{ transform: 'none' }, { transform: `translateY(${-steps * c.height}px)` }],
+      { duration: 1000 + i * 160, delay, easing: MO_OUT, fill: 'both' },
+    ).finished;
+  })).catch(() => {}).then(over.clear);
+}
+
+// 시작 움직임 1: 색 조각 펼치기 (hold: 인트로 막이 걷히기를 조금 기다리는 시간)
+async function startOpening(hold = 0) {
+  if (moState !== 'wait') return;
+  const body = document.body;
+  if (moStill() || body.dataset.page !== 'home') {
+    moState = 'done';
+    body.classList.remove('mo-wait');
+    return;
+  }
+  moState = 'open';
+  // 제목 글꼴이 오기 전에 글자를 재면 자리가 어긋나요 (늦으면 그냥 시작해요)
+  await Promise.race([
+    document.fonts.load("600 100px 'Familjen Grotesk'", 'Rastabannest').catch(() => {}),
+    new Promise((resolve) => { setTimeout(resolve, 700); }),
+  ]);
+  if (moState !== 'open') return;
+  body.style.setProperty('--mo-hold', `${hold}ms`);
+  body.classList.add('mo-open');
+  body.classList.remove('mo-wait');
+  document.querySelectorAll('.site-title span').forEach((line, i) => riseText(line, hold + 160 + i * 140, 34));
+  moTimer = setTimeout(fillIn, moLoaded ? hold + 380 : 8000);  // 저장소가 아주 느려도 8초 뒤에는 보여 줘요
+}
+
+// 시작 움직임 2: 내용 채우기
+async function fillIn() {
+  if (moState !== 'open') return;
+  clearTimeout(moTimer);
+  moState = 'fill';
+  // 프로필 사진이 다 온 다음에 펼쳐요 (최대 0.8초만 기다려요)
+  for (let i = 0; i < 16; i += 1) {
+    const img = document.querySelector('#profile-photo img');
+    if (state.profilePhoto ? img?.complete : true) break;
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+  }
+  if (moState !== 'fill') return;
+  document.body.classList.add('mo-fill');
+  rollNumber($('today-count'), 100);
+  rollNumber($('total-count'), 200);
+  rollNumber(document.querySelector('.dday-n'), 200);
+  moTimer = setTimeout(endOpening, 1900);
+}
+
+function endOpening() {
+  clearTimeout(moTimer);
+  moState = 'done';
+  document.body.classList.remove('mo-wait', 'mo-open', 'mo-fill');
+}
+
+// 내용이 다 그려졌어요
+function moContentReady() {
+  moLoaded = true;
+  if (moState === 'open') {
+    clearTimeout(moTimer);
+    moTimer = setTimeout(fillIn, 380);
+  } else if (moState === 'done') {
+    enterPage(currentPage);
+  }
+}
+
+// 안쪽 페이지에 들어왔을 때: 큰 제목 글자가 올라오고 내용이 위에서부터 차례로 따라와요
+function enterPage(name) {
+  if (moStill() || document.hidden || name === 'home') return;
+  const page = $(`page-${name}`);
+  riseText(page.querySelector(':scope > h2'), 60, 34);
+  const items = [...page.children].filter((node) => node.tagName !== 'H2').flatMap((node) => {
+    const list = node.matches('.gallery, .ns-chars, #diary-list, #gb-list, #capsule-list')
+      ? node : node.querySelector(':scope > :is(.post-list, .gallery)');
+    return list && list.children.length ? [...list.children] : [node];
+  }).filter((node) => node.getClientRects().length).slice(0, 14);
+  items.forEach((node, i) => {
+    const isPhoto = node.matches('.photo-card, .ns-char');
+    node.animate(
+      isPhoto
+        ? [{ clipPath: 'inset(100% 0 0 0)', transform: 'translateY(26px)' }, { clipPath: 'inset(0 0 0 0)', transform: 'none' }]
+        : [{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }],
+      { duration: isPhoto ? 700 : 560, delay: 140 + Math.min(i * 45, 420), easing: MO_OUT, fill: 'backwards' },
+    );
+  });
+}
+
+// 페이지 이동: swap() 이 진짜로 화면을 바꾸는 일이고, 그 앞뒤를 브라우저가 이어서 움직여 줘요
+function movePage(from, to, swap) {
+  if (from !== to) endOpening();
+  if (!moLoaded || from === to || moStill() || !document.startViewTransition) {
+    swap();
+    if (moLoaded) enterPage(to);
+    return;
+  }
+  const root = document.documentElement;
+  root.classList.add('mo-move');  // 조각 이름은 움직이는 동안에만 붙여요
+  const move = document.startViewTransition(() => {
+    swap();
+    enterPage(to);
+  });
+  moTransition = move;
+  move.ready.catch(() => {});  // 빨리 연달아 누르면 앞의 움직임은 건너뛰어요 (고장 아님)
+  move.finished.catch(() => {}).then(() => {
+    if (moTransition === move) root.classList.remove('mo-move');
+  });
+}
+
+// 홈 프로필 사진: 마우스를 올리면 사진이 살짝 커지고 마우스를 따라 움직여요
+document.querySelector('.profile-photo-wrap').addEventListener('pointermove', (event) => {
+  if (event.pointerType !== 'mouse' || moStill()) return;
+  const box = event.currentTarget.getBoundingClientRect();
+  const photo = $('profile-photo');
+  photo.style.setProperty('--px', ((event.clientX - box.left) / box.width - 0.5).toFixed(3));
+  photo.style.setProperty('--py', ((event.clientY - box.top) / box.height - 0.5).toFixed(3));
 });
 
 
@@ -7302,6 +7531,7 @@ async function init() {
   renderAll();
   noteSeen();
   scrollToDiaryFocus();
+  moContentReady();
   countVisit();
   reloadGuestbook();
   reloadCapsules();
@@ -7309,6 +7539,14 @@ async function init() {
   if (Store.mailReturn && Store.membersOn()) finishMailReturn();  // 메일 링크로 돌아왔으면 방명록으로
   else refreshMember();
   setupPlayer();  // 곡이 있으면 유튜브 화면을 미리 준비해 둬요 (누르면 바로 나오게)
+}
+
+// 인트로가 없으면 바로 시작 움직임. 안쪽 페이지 주소로 왔으면 홈이 먼저 보이지 않게 그 페이지부터 펴 둬요
+if (!introOpen) {
+  const first = location.hash.slice(1).split('/')[0].toLowerCase();
+  const page = PAGE_OF[first] || first;
+  if (page && page !== 'home' && document.getElementById(`page-${page}`)) paintPage(page);
+  startOpening();
 }
 
 init();
