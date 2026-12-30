@@ -560,9 +560,9 @@ const HtmlBlock = (() => {
     + '<base target="_blank">'
     // 본문 글꼴: 홈페이지와 같은 파일 (vendor/fonts)
     + `<link rel="stylesheet" href="${new URL('vendor/fonts/pretendard.css', location.href).href}">`
-    + `<link rel="stylesheet" href="${new URL('vendor/fonts/pretendard-jp.css', location.href).href}">`
+    + `<link rel="stylesheet" href="${new URL('vendor/fonts/noto-jp.css', location.href).href}">`
     + '<style>html,body{margin:0;background:transparent}'
-    + 'body{display:flow-root;font-family:"Pretendard JP",Pretendard,"Malgun Gothic",sans-serif;font-size:13px;line-height:1.85;color:#121116;word-break:break-word}'
+    + 'body{display:flow-root;font-family:"Noto Sans JP",Pretendard,"Malgun Gothic",sans-serif;font-size:13px;line-height:1.85;color:#121116;word-break:break-word}'
     + 'img{max-width:100%}</style></head><body>';
   const TAIL = '<script>(function(){var last=0;function send(){var b=document.body;if(!b)return;'
     + 'var h=Math.max(b.scrollHeight,b.getBoundingClientRect().bottom+(parseFloat(getComputedStyle(b).marginBottom)||0));'
@@ -7334,7 +7334,7 @@ async function startOpening(hold = 0) {
   moState = 'open';
   // 제목 글꼴이 오기 전에 글자를 재면 자리가 어긋나요 (늦으면 그냥 시작해요)
   await Promise.race([
-    document.fonts.load("600 100px 'Familjen Grotesk'", 'Rastabannest').catch(() => {}),
+    document.fonts.load("100px Anton", 'Rastabannest').catch(() => {}),
     new Promise((resolve) => { setTimeout(resolve, 700); }),
   ]);
   if (moState !== 'open') return;

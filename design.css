@@ -8,7 +8,7 @@
    ========================================================= */
 
 /* ---------- 1. 원래 창 모양 걷어 내기 · 공통 크기 ---------- */
-:root { --rule: rgba(236,235,241,.18); --font-ui: 'Pretendard JP','Pretendard','Malgun Gothic',sans-serif; --ls: 0em; }
+:root { --rule: rgba(236,235,241,.18); --font-ui: 'Noto Sans JP','Pretendard','Malgun Gothic',sans-serif; --ls: 0em; }
 html { font-synthesis: none; }
 body { overflow-x: clip; padding-bottom: 60px; }
 .panel, .mini-window, .mini-body, .side-box, .box, .profile-photo, .thumb, .photo-card, .gb-entry, .gb-form, .gb-gate, .qa, .post-list, .post-view, .diary-entry, .counter, .bgm-cover, .clicker-stage { --b: 0px; --s: 0px; --sc: transparent; }
@@ -170,7 +170,7 @@ body::before, body::after { display: none !important; }
 /* 꾸미기 모드: 적는 칸은 어느 시안이든 흰 바탕 + 먹색 글자 */
 body.editing.editing :is(.edit-input, .edit-area) { color: #121116 !important; background: #fff !important; }
 html { overflow-x: clip; }
-:root { --font-body: 'Pretendard JP','Pretendard','Malgun Gothic',sans-serif; }
+:root { --font-body: 'Noto Sans JP','Pretendard','Malgun Gothic',sans-serif; }
 
 /* ---------- 2. 조각 자리 ---------- */
 .site-title { grid-area: ttl; }
@@ -238,7 +238,7 @@ body:not([data-page="home"]):not(.editing) .scene > :is(.profile-photo-wrap, .na
 
 /* ---------- 3. 색 조각판 ---------- */
 /* M 색 조각판: 100px 모듈 열두 칸. 군청이 주연(계단 모양 한 덩어리), 연보라가 바탕, 보라와 네온은 한 조각씩만. 제목 하나만 크고 이름표는 모두 같은 크기 */
-:root:root { --font-display: 'Familjen Grotesk','Pretendard JP','Pretendard',sans-serif; --tm: 16.6vw; --ls: -.03em; --night: #fff; --rule: rgba(18,17,22,.2); --line: rgba(18,17,22,.14); --lilac: #e5e2f6; --m: min(100px, calc((100vw - 48px) / 12)); }
+:root:root { --font-display: 'Anton','Noto Sans JP','Pretendard',sans-serif; --tm: 16.6vw; --ls: -.03em; --night: #fff; --rule: rgba(18,17,22,.2); --line: rgba(18,17,22,.14); --lilac: #e5e2f6; --m: min(100px, calc((100vw - 48px) / 12)); }
 body { background: #fff; }
 .site-title, .sec-title, .bgm-label, .dday-num, .welcome-title, .side-head::after, .page > h2.sec-title { font-weight: 600; }
 .site-title span { display: block; color: #fff; background: #2333ff; }
@@ -438,8 +438,8 @@ body.mo-wait .scene { visibility: hidden; animation: mo-show 0s 6s forwards; }
 /* 글자 · 숫자 하나씩 움직이기 */
 [data-moving] { position: relative; -webkit-text-fill-color: transparent; }
 .mo-char, .mo-char > i { font-style: inherit; font-weight: inherit; }
-.mo-char { position: absolute; display: block; white-space: pre; clip-path: inset(0 -.25em); -webkit-text-fill-color: currentColor; pointer-events: none; }
-.mo-char.is-num { clip-path: inset(17% -.1em 15%); }
+.mo-char { position: absolute; display: block; white-space: pre; clip-path: inset(0 -.25em 18%); -webkit-text-fill-color: currentColor; pointer-events: none; }
+.mo-char.is-num { clip-path: inset(18% -.1em 18%); }
 .mo-char > i { display: block; will-change: transform; }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -615,3 +615,34 @@ body:has(.intro.is-leaving) { overflow: clip visible; }
 @keyframes mo-open-left { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes mo-open-up { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
 @keyframes mo-come { from { opacity: 0; transform: translateY(20px); } }
+
+/* ---------- 7. 글꼴 크기 (Anton · Noto Sans JP, 2026-12-30 사용자가 고름) ----------
+   Anton 은 키가 크고 폭이 좁은 글꼴이라 자간을 좁히지 않고, 줄 높이는 1 이상으로 넉넉히 둬요 */
+:root:root { --ls: .01em; --tm: 16.6vw; }
+.site-title.site-title, .site-title.site-title span, .page.page > h2.sec-title.sec-title { letter-spacing: 0; }
+.sec-title.sec-title, .bgm-label, .side-head::after { font-size: 17px; letter-spacing: .015em; }
+.story-label { font-size: 15px; letter-spacing: .02em; }
+.counter b { font-size: 32px; line-height: 1; letter-spacing: 0; }
+.dday-num { font-size: 56px; line-height: 1; letter-spacing: 0; margin: 2px 0 6px; }
+.welcome-title.welcome-title { line-height: 1.05; letter-spacing: .01em; }
+.cal-month { letter-spacing: .01em; }
+.ns-sec > .sec-title.sec-title { font-size: 26px; }
+/* 소개 글과 인사: 일본어 획이 뭉개지지 않게 크고 굵게 */
+.bubble, .welcome .free-text { font-size: 17px; line-height: 1.5; font-weight: 700; letter-spacing: 0; }
+@media (min-width: 821px) {
+  body[data-page="home"]:not(.editing) .site-title.site-title span { align-items: center; padding-bottom: 0; font-size: calc(var(--m) * 1.02); line-height: 1; letter-spacing: .01em; }
+  body:is(.editing, :not([data-page="home"])) .site-title.site-title { padding-bottom: 0; font-size: 36px; line-height: 1; }
+  .page.page > h2.sec-title.sec-title { font-size: 88px; line-height: 1.1; margin: 34px 0 26px; }
+}
+@media (min-width: 821px) and (max-width: 1160px) {
+  .story-label { font-size: 13px; }
+  .page.page > h2.sec-title.sec-title { font-size: 70px; }
+  .bubble, .welcome .free-text { font-size: 14px; }
+  body[data-page="home"]:not(.editing) .counter b { font-size: 24px; }
+}
+@media (max-width: 820px) {
+  .site-title.site-title { line-height: 1.1; padding: 8px 14px 10px; }
+  body[data-page="home"] .site-title.site-title { font-size: 23vw; line-height: 1.04; padding: 8px 14px 12px; }
+  .page.page > h2.sec-title.sec-title { font-size: 17vw; line-height: 1.1; }
+  .counter b { font-size: 24px; }
+}
