@@ -275,15 +275,13 @@ body { background: #fff; }
 .bgm-progress.bgm-progress { height: 2px; border: 0; background: rgba(18,17,22,.18); }
 .bgm-list-title { font-weight: 500; border-color: var(--rule); }
 .dday-window { --text: #fff; --muted: #d3d6ff; --line: rgba(255,255,255,.3); --violet-light: #dccbff; --neon-light: #8fecff; color: #fff; }
-.dday-names { display: flex; justify-content: flex-start; font-size: 12px; }
+/* 디데이는 가운데 정렬 (2026-12-30 사용자 요청): 하트와 큰 숫자가 같은 세로 줄 가운데, "일째"는 숫자 오른쪽 */
+.dday-names { font-size: 12px; }
 .dday-heart { transform: scale(.72); margin: 0 -4px; }
-.dday-body.dday-body, .dday-view { text-align: left; justify-items: start; align-items: stretch; }
-.dday-num { display: flex; font-size: 54px; line-height: .84; letter-spacing: -.06em; margin: 5px 0 8px -2px; }
-.dday-num::before { display: none; }
+.dday-body.dday-body, .dday-view { text-align: center; justify-items: center; align-items: stretch; }
 .dday-unit { font-size: 11.5px; font-weight: 500; }
-.dday-time { justify-content: flex-start; padding: 0; }
+.dday-time { justify-content: center; padding: 0; }
 .dday-time b { font: 600 12px/1 var(--font-ui); }
-.dday-since { text-align: left; }
 .dday-list { width: 100%; margin-top: 7px; padding-top: 5px; border-color: var(--line); }
 .dday-window .dday-m-label.dday-m-label, .dday-window .dday-m-left.dday-m-left { color: #fff !important; }
 .side-stack .clicker-body > .clicker-stage.clicker-stage { --stage-max: 84px; align-self: flex-start; margin: 0 0 0 -18px; }
@@ -404,7 +402,13 @@ body { background: #fff; }
 .intro { background: #121116; }
 .intro-text { color: #ecebf1; }
 /* 디데이 기념일 목록의 스크롤바: 파란 바탕에서 튀지 않게 */
-.dday-list { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.55) transparent; }
+.dday-list { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.dday-list:hover, .dday-list:focus-visible { scrollbar-color: rgba(255,255,255,.55) transparent; }
+/* 스크롤바는 오른쪽 여백에 두고 마우스를 올릴 때만 보여서, 목록이 한쪽으로 밀리지 않아요 */
+.dday-view { container-type: inline-size; }
+.dday-view > .dday-list.dday-list { width: calc(100% + 14px); margin-right: -14px; overflow-x: hidden; }
+.dday-list li { width: 100cqw; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.dday-m-left { text-align: right; }
 /* 정사각형 칸 크기를 딱 떨어지게 (조각 사이에 실금이 안 보이게) */
 @supports (width: round(down, 1.5px, 1px)) {
   :root:root { --m: min(100px, round(down, calc((100vw - 48px) / 12), 1px)); }
