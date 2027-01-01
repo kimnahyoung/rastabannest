@@ -203,9 +203,9 @@ const Store = (() => {
      창구가 표를 Cloudflare에 확인한 다음 저장해요. (supabase/captcha.sql)
      표가 없거나(주인 · 캡차 꺼짐), 창구가 아직 없으면(captcha.sql 전) 예전처럼 바로 저장해요. */
 
-  // 마지막 손님 글이 거절된 이유: 'captcha' | 'rate_limit' | 'reserved_name' | 'login' | 'banned' | null
+  // 마지막 손님 글이 거절된 이유: 'captcha' | 'rate_limit' | 'daily_limit' | 'reserved_name' | 'login' | 'banned' | null
   let lastProblem = null;
-  const problemOf = (error) => (error && ['captcha', 'rate_limit', 'reserved_name', 'login', 'banned'].includes(error.hint) ? error.hint : null);
+  const problemOf = (error) => (error && ['captcha', 'rate_limit', 'daily_limit', 'reserved_name', 'login', 'banned'].includes(error.hint) ? error.hint : null);
   const writeProblem = () => lastProblem;
 
   // { ok, data } 또는 { ok: false, missing: 창구가 아직 없는지 }

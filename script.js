@@ -5553,6 +5553,7 @@ function guestFailMessage(what) {
     case 'login': return '로그인이 풀렸어요. 다시 로그인해 주세요.';
     case 'banned': return '차단된 계정이라 글을 남길 수 없어요.';
     case 'reserved_name': return '주인 이름이나 "주인 · 관리자" 같은 이름은 쓸 수 없어요. 다른 이름을 적어 주세요.';
+    case 'daily_limit': return '오늘 남길 수 있는 만큼 다 남겼어요. 내일 다시 와 주세요.';
     case 'rate_limit': return '지금 글이 너무 많이 들어와서 잠깐 쉬는 중이에요. 조금 뒤에 다시 해 주세요.';
     case 'captcha': return '사람 확인이 안 됐어요. 다시 한 번 눌러 주세요.';
     default: return `${what} 잠시 뒤에 다시 해 주세요.`;
