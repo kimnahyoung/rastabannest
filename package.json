@@ -1,0 +1,8 @@
+{
+  "name": "rastabannest",
+  "private": true,
+  "description": "홈페이지를 Cloudflare에 올리는 도구(wrangler)의 버전을 고정해 두는 파일이에요. 홈페이지 화면에는 쓰이지 않아요.",
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  }
+}

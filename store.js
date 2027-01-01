@@ -11,6 +11,12 @@
      · 회원가입·로그인  → 같은 로그인 기능 + members 표 (방명록·댓글은 회원만, supabase/members.sql)
 
    누가 무엇을 할 수 있는지는 supabase/setup.sql 의 보안 규칙이 정해요.
+
+   읽기는 문지기(gate.js, Cloudflare)를 거쳐요: 글은 /api/all 한 번에, 사진은 /img/사진이름.
+     · 주인으로 로그인하면 글은 Supabase 에서 바로 읽어요 (비밀글이 있어서)
+     · 문지기가 없거나 대답이 없으면 예전처럼 Supabase 에서 바로 읽어 봐요
+       (supabase/gate-close.sql 을 돌린 다음에는 그 길이 닫혀 있어서, 문지기로만 읽을 수 있어요)
+     · 쓰기 · 로그인 · 방문자 수는 지금도 Supabase 로 바로 가요
    ========================================================= */
 
 const Store = (() => {
@@ -27,15 +33,68 @@ const Store = (() => {
   const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   const BUCKET = 'photos';
 
+  /* ---------- 문지기에게서 읽기 (gate.js) ---------- */
+
+  let gateCopy = null;      // 마지막으로 받은 묶음 (Promise). 처음 열 때 네 가지를 한 번에 나눠 써요
+  let gateAt = 0;
+  let gateMissing = false;  // 문지기가 아예 없는 곳인지 (내 컴퓨터에서 파일만 띄워 볼 때)
+  let wrote = false;        // 방금 뭔가 썼는지 → 다음 읽기는 "새로 확인해서 줘"라고 부탁해요
+
+  async function askGate(fresh) {
+    // 처음 한 번은 index.html 이 미리 불러 둔 것(preload)을 그대로 써요. 그러려면 여기에 다른 설정을 붙이면 안 돼요
+    // (바뀌었는지는 브라우저가 늘 물어봐요. gate.js 가 no-cache 라고 답해 줘요)
+    const res = await (fresh ? fetch('/api/all?fresh=1', { cache: 'no-cache' }) : fetch('/api/all'));
+    if (res.status === 404) gateMissing = true;
+    if (!res.ok) return null;
+    const got = await res.json();
+    return ['site', 'guestbook', 'comments', 'capsules'].every((k) => Array.isArray(got[k])) ? got : null;
+  }
+
+  // { site, guestbook, comments, capsules } 또는 null (문지기에게서 못 받았어요)
+  function fromGate() {
+    if (wrote || !gateCopy || Date.now() - gateAt > 10_000) {
+      gateCopy = askGate(wrote).catch(() => null);
+      gateAt = Date.now();
+      wrote = false;
+    }
+    return gateCopy;
+  }
+
+  // 손님과 회원은 문지기의 묶음을, 주인은 null 을 받아요 (주인은 Supabase 에서 바로 읽어요)
+  const guestCopy = async () => ((await isOwner()) ? null : fromGate());
+
+
   /* ---------- 글·목록 ---------- */
 
   let cache = new Map();
+  let known = new Map();  // 항목 이름 → 저장소에 있던 그대로의 모양 (cache 안의 내용은 화면이 다듬으면서 바뀔 수 있어요)
+
+  // 칸 순서가 달라도 내용이 같으면 같은 글자가 나오게 적어요
+  const shape = (value) => JSON.stringify(value, (key, x) => (x && typeof x === 'object' && !Array.isArray(x)
+    ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+
+  async function readSite() {
+    const { data, error } = await db.from('site_data').select('key, value');
+    if (error) throw error;
+    return new Map(data.map((row) => [row.key, row.value]));
+  }
 
   // 처음 한 번, 저장된 내용을 전부 불러와요 (실패하면 오류를 던져요)
   async function init() {
-    const { data, error } = await db.from('site_data').select('key, value');
-    if (error) throw error;
-    cache = new Map(data.map((row) => [row.key, row.value]));
+    const copy = await guestCopy();
+    cache = copy ? new Map(copy.site.map((row) => [row.key, row.value])) : await readSite();
+    known = new Map([...cache].map(([key, value]) => [key, shape(value)]));
+  }
+
+  // 지금 화면의 내용이 저장소와 같은지. 주인으로 로그인한 바로 다음에 봐요
+  // (문지기의 사본은 조금 늦을 수 있어요. 옛 내용을 고쳐서 저장하면 새 내용이 덮이니까 막아야 해요)
+  async function isCurrent() {
+    try {
+      const now = await readSite();
+      return now.size === known.size && [...now].every(([key, value]) => shape(value) === known.get(key));
+    } catch {
+      return true;  // 물어보지 못했으면 그대로 둬요
+    }
   }
 
   async function load(key, fallback) {
@@ -49,6 +108,8 @@ const Store = (() => {
       .upsert({ key, value, updated_at: new Date().toISOString() });
     if (error) return false;
     cache.set(key, value);
+    known.set(key, shape(value));
+    wrote = true;
     return true;
   }
 
@@ -79,14 +140,17 @@ const Store = (() => {
     if (error) throw error;
   }
 
-  // 사진 id → 누구나 볼 수 있는 사진 주소
+  // 사진 id → 누구나 볼 수 있는 사진 주소 (문지기를 거치는 주소예요)
+  // 글에 넣은 사진과 "배너 코드"에도 그대로 적히니까 https:// 부터 다 적힌 주소로 줘요
   async function photoURL(id) {
-    return db.storage.from(BUCKET).getPublicUrl(id).data.publicUrl;
+    if (gateMissing) return db.storage.from(BUCKET).getPublicUrl(id).data.publicUrl;
+    return `${location.origin}/img/${id}`;
   }
 
   // 누르면 열리지 않고 바로 "저장"되는 주소 (내 배너 이미지 저장 버튼용)
   async function photoDownloadURL(id, fileName) {
-    return db.storage.from(BUCKET).getPublicUrl(id, { download: fileName || true }).data.publicUrl;
+    if (gateMissing) return db.storage.from(BUCKET).getPublicUrl(id, { download: fileName || true }).data.publicUrl;
+    return `${location.origin}/img/${id}?download=${encodeURIComponent(fileName || id)}`;
   }
 
   // 지우기에 실패해도 화면이 멈추지 않게, 성공 여부만 돌려줘요
@@ -109,6 +173,11 @@ const Store = (() => {
 
   // 오래된 글부터 차례로 돌려줘요
   async function listGuestbook() {
+    const copy = await guestCopy();
+    if (copy) {
+      secretReady = true;
+      return copy.guestbook.map(toEntry).reverse();
+    }
     const viaFn = await db.rpc('list_guestbook');
     if (!viaFn.error && Array.isArray(viaFn.data)) {
       secretReady = true;
@@ -144,6 +213,7 @@ const Store = (() => {
     const { data, error } = await db.rpc('guest_write', { p_kind: kind, p_token: token, ...fields });
     lastProblem = problemOf(error);
     if (error) return { ok: false, missing: error.code === 'PGRST202' };
+    wrote = true;
     return { ok: true, data };
   }
 
@@ -156,11 +226,13 @@ const Store = (() => {
     if (secret) row.secret = true;
     const { error } = await db.from('guestbook').insert(row);
     lastProblem = problemOf(error);
+    wrote = true;
     return !error;
   }
 
   async function removeGuestbook(id) {
     const { error } = await db.from('guestbook').delete().eq('id', id);
+    wrote = true;
     return !error;
   }
 
@@ -175,6 +247,8 @@ const Store = (() => {
 
   // 아직 준비가 안 됐으면(함수가 없으면) 오류를 던져요
   async function listCapsules() {
+    const copy = await guestCopy();
+    if (copy) return copy.capsules.map(toCapsule);
     const { data, error } = await db.rpc('list_capsules');
     if (error) throw error;
     return data.map(toCapsule);
@@ -189,12 +263,14 @@ const Store = (() => {
       writer: name, message, open_on: openOn, secret, by_owner: byOwner,
     });
     lastProblem = problemOf(error);
+    wrote = true;
     return !error;
   }
 
   // 정말 지워졌을 때만 true (주인이 아니면 0개가 지워져요)
   async function removeCapsule(id) {
     const { error, count } = await db.from('capsules').delete({ count: 'exact' }).eq('id', id);
+    wrote = true;
     return !error && count > 0;
   }
 
@@ -208,6 +284,8 @@ const Store = (() => {
 
   // 댓글 표가 아직 없으면(comments.sql을 안 돌렸으면) 오류를 던져요
   async function listComments() {
+    const copy = await guestCopy();
+    if (copy) return copy.comments.map(toComment);
     const { data, error } = await db
       .from('comments')
       .select('id, target, writer, message, by_owner, created_at')
@@ -233,9 +311,17 @@ const Store = (() => {
       const r = await guestWrite('comment', token, { p_writer: name, p_message: message, p_target: target });
       if (!r.missing) return r.ok ? toComment(r.data) : null;
     }
+    const row = { target, writer: name, message, by_owner: byOwner };
+    wrote = true;
+    if (!byOwner) {
+      // 손님은 표를 바로 읽을 수 없어서, 저장한 줄을 돌려받지 않고 보낸 내용으로 보여 줘요
+      const { error } = await db.from('comments').insert(row);
+      lastProblem = problemOf(error);
+      return error ? null : toComment({ ...row, id: `new-${Date.now()}`, created_at: new Date().toISOString() });
+    }
     const { data, error } = await db
       .from('comments')
-      .insert({ target, writer: name, message, by_owner: byOwner })
+      .insert(row)
       .select('id, target, writer, message, by_owner, created_at')
       .single();
     lastProblem = problemOf(error);
@@ -244,12 +330,14 @@ const Store = (() => {
 
   async function removeComment(id) {
     const { error } = await db.from('comments').delete().eq('id', id);
+    wrote = true;
     return !error;
   }
 
   // 방명록·사진·글을 지울 때 거기 달린 댓글도 같이 지워요
   async function removeCommentsFor(target) {
     const { error } = await db.from('comments').delete().eq('target', target);
+    wrote = true;
     return !error;
   }
 
@@ -319,6 +407,7 @@ const Store = (() => {
 
   // 회원제가 켜져 있는지 저장소에 물어봐요 (처음 열 때 한 번)
   async function checkMembers() {
+    if (gateCopy && await gateCopy) return (membersReady = true);  // 문지기는 회원제를 켠 저장소에서만 일해요
     const { data, error } = await db.rpc('members_ready');
     membersReady = !error && data === true;
     return membersReady;
@@ -570,7 +659,7 @@ const Store = (() => {
   }
 
   return {
-    init, load, save,
+    init, isCurrent, load, save,
     backupData, downloadPhoto,
     addPhoto, putSiteImage, photoURL, photoDownloadURL, removePhoto,
     writeProblem,

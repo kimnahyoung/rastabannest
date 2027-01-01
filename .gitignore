@@ -6,3 +6,10 @@ CLAUDE.md
 
 # Cloudflare 빌드 결과 (build-site.sh 가 만들어요)
 dist/
+
+# 배포 도구를 내려받은 폴더 (package.json 이 정한 버전으로 언제든 다시 받아져요)
+node_modules/
+
+# 문지기를 이 컴퓨터에서 시험할 때 생기는 것 (.dev.vars 에는 비밀 값이 들어갈 수 있어요)
+.wrangler/
+.dev.vars*

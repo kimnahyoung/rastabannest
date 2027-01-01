@@ -5,8 +5,21 @@
   "name": "rastabannest",
   "compatibility_date": "2026-12-01",
 
-  // build-site.sh 가 모아 둔 dist/ 안의 파일만 인터넷에 올라가요
-  "assets": { "directory": "./dist" },
+  // 문지기 프로그램. /api/ 와 /img/ 로 시작하는 주소만 문지기가 받고,
+  // 나머지는 dist/ 안의 파일(build-site.sh 가 모아 둔 것)이 그대로 나가요
+  "main": "gate.js",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/img/*"]
+  },
+
+  // 문지기가 읽어 올 저장소 주소와 공개 키 (config.js 에 있는 것과 똑같아야 해요. 원래 공개되는 값이에요)
+  // 문지기 암호 GATE_KEY 는 여기 적지 않고 Cloudflare 화면의 Variables and Secrets 에 넣어요 (supabase/gate.sql 참고)
+  "vars": {
+    "SUPABASE_URL": "https://addundmsxoyqyqjhkwtr.supabase.co",
+    "SUPABASE_KEY": "sb_publishable_2jvOh5yQUHxKCwnwqKKUrg_-LwAugli"
+  },
 
   // 홈페이지의 진짜 주소. (www 는 Cloudflare 의 Redirect Rule 이 이 주소로 보내 줘요)
   "routes": [{ "pattern": "rastabannest.cloud", "custom_domain": true }],

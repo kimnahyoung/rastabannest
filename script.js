@@ -237,7 +237,7 @@ function moveItem(list, index, direction) {
 /* 목록 나누기 (쪽 번호)
    글이 많아지면 한 쪽에 몇 개씩만 보여 주고, 아래에 « ‹ 1 2 3 › » 단추를 달아요.
    목록마다 지금 보는 쪽을 기억해 둬요 (글을 열었다가 목록으로 돌아와도 그 쪽 그대로). */
-const PER_PAGE = { guestbook: 10, diary: 7, photos: 16, board: 15, capLocked: 12, capOpened: 6 };
+const PER_PAGE = { guestbook: 10, diary: 7, photos: 18, board: 15, capLocked: 12, capOpened: 6 };
 const pageNo = {};  // 목록 이름 → 지금 보는 쪽 (1부터)
 
 // 지금 쪽에 보일 범위 { page, pages, start, end }
@@ -1599,6 +1599,7 @@ function paintPage(name) {
   pages.forEach((page) => {
     page.classList.toggle('is-active', page.id === `page-${name}`);
   });
+  if (name === 'photos') layoutGallery();  // 숨어 있을 때는 너비를 몰라서, 열릴 때 칸을 맞춰요
 }
 
 // 휴대폰처럼 스토리 줄이 옆으로 넘칠 때: 불 들어온 동그라미가 가운데 오게 옆으로만 밀어요
@@ -1827,7 +1828,7 @@ $('edit-toggle').addEventListener('click', async () => {
     return;
   }
   if (!owner) {
-    if (await Store.isOwner()) setOwner(true);  // 이미 로그인돼 있던 경우
+    if (await Store.isOwner()) becomeOwner();  // 이미 로그인돼 있던 경우
     else openLogin();
     return;
   }
@@ -1908,11 +1909,22 @@ loginDialog.addEventListener('close', () => {
   $('login-form').reset();
 });
 
+// 주인 모드로 바꾸기. 그 전에, 화면에 있는 내용이 저장소와 같은지 봐요.
+// (손님일 때 받은 내용은 조금 늦은 사본일 수 있어요. 그걸 고쳐서 저장하면 새 내용이 덮여요)
+async function becomeOwner(message = '') {
+  if (!(await Store.isCurrent())) {
+    ownerMessage('새로 바뀐 내용이 있어서 다시 불러오고 있어요…');
+    location.reload();  // 로그인은 남아 있어서, 다시 열리면 바로 주인 모드예요
+    return;
+  }
+  setOwner(true);
+  if (message) ownerMessage(message);
+}
+
 function loginSucceeded() {
   loginDone = true;
   loginDialog.close();
-  setOwner(true);
-  ownerMessage('주인으로 로그인했어요 ♥ 이제 글쓰기 버튼이 보여요');
+  becomeOwner('주인으로 로그인했어요 ♥ 이제 글쓰기 버튼이 보여요');
 }
 
 $('login-form').addEventListener('submit', async (event) => {
@@ -2505,13 +2517,13 @@ function renderRows(boxId, key, style) {
 
 
 /* ---------- 7. 사진 줄이기 ----------
-   사진첩: 원본은 그대로 저장하고, 목록에 띄울 작은 미리보기를 따로 만들어요.
-           (목록은 미리보기로 빠르게, 누르면 원본으로 크게)
+   사진첩: 가로세로 크기는 그대로 두고 WebP로 바꿔서 저장하고, 목록에 띄울 작은 미리보기를 따로 만들어요.
+           (목록은 미리보기로 빠르게, 누르면 원래 크기로 크게)
    프로필 사진·앨범 표지: 작게 보이는 자리라 알맞은 크기로 줄여서 저장해요. */
 
 const MAX_PHOTO_MB = 50;  // 사진 한 장 최대 크기
 
-// 어느 브라우저에서나 보이는 사진 형식. 이 밖의 형식(HEIC 등)은 크기는 그대로 두고 JPG로 바꿔서 올려요.
+// 어느 브라우저에서나 보이는 사진 형식. 이 밖의 형식(HEIC 등)은 크기는 그대로 두고 바꿔서 올려요.
 const WEB_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'image/bmp'];
 
 // keepAlpha: 투명한 배경을 살려요 (클리커 그림처럼 배경 없는 PNG용)
@@ -2538,11 +2550,35 @@ async function shrinkImage(file, maxSize = 1600, quality = 0.85, keepAlpha = fal
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close?.();
 
-  // 투명을 살릴 땐 WebP (안 되는 브라우저는 저절로 PNG가 돼요)
-  const type = keepAlpha ? 'image/webp' : 'image/jpeg';
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+  // 같은 화질이면 JPG·PNG보다 가벼운 WebP로 만들어요
+  // (WebP를 못 만드는 브라우저(사파리)는 저절로 PNG가 돼요. 투명을 안 살려도 되면 더 가벼운 JPG로 다시 만들어요)
+  const make = (type) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+  let blob = await make('image/webp');
+  if (blob?.type !== 'image/webp' && !keepAlpha) blob = await make('image/jpeg');
   if (!blob) throw new Error('사진을 바꾸지 못했어요');
   return blob;
+}
+
+/* 사진첩 사진을 WebP로 바꿔요. 가로세로 크기와 투명한 배경은 그대로예요.
+   · 화질: 0.92는 눈으로 구별이 안 되면서 용량이 5분의 1쯤 돼요. 1로 바꾸면 화질이 똑같지만 용량은 조금만 줄어요
+   · GIF · WebP · AVIF 와 움직이는 PNG는 그대로 둬요 (바꾸면 멈추거나 다시 나빠져요)
+   · 바꿔도 10% 넘게 줄지 않거나 바꿀 수 없으면 원래 사진을 그대로 써요 */
+const PHOTO_QUALITY = 0.92;
+
+async function toWebp(file) {
+  if (!WEB_TYPES.includes(file.type)) return shrinkImage(file, Infinity, PHOTO_QUALITY);  // HEIC 등
+  if (!['image/jpeg', 'image/png', 'image/bmp'].includes(file.type)) return file;
+  if (file.type === 'image/png' && await isMovingPng(file)) return file;
+  const made = await shrinkImage(file, Infinity, PHOTO_QUALITY, true).catch(() => null);
+  return made?.type === 'image/webp' && made.size < file.size * 0.9 ? made : file;
+}
+
+// 움직이는 PNG는 그림이 시작되기(IDAT) 전에 acTL 이라는 표시가 있어요
+async function isMovingPng(file) {
+  const head = new TextDecoder('latin1').decode(await file.slice(0, 1024 * 1024).arrayBuffer());
+  const moving = head.indexOf('acTL');
+  const picture = head.indexOf('IDAT');
+  return moving > 0 && (picture < 0 || moving < picture);
 }
 
 const PHOTO_HELP = '사진을 열지 못했어요. 아이폰의 HEIC 사진이라면 JPG로 바꿔서 올려 주세요.';
@@ -2677,6 +2713,302 @@ armButton($('profile-photo-remove'), '정말 지울까요?', async () => {
 
 /* ---------- 9. 사진첩 ---------- */
 
+/* 썸네일 자리 — 사진첩과 홈에서 사진의 어디를 보여 줄지
+   아래 순서로 찾아서 먼저 있는 걸 써요. 원본 사진은 그대로예요.
+     1. photo.spot   사진을 올릴 때 찾은 얼굴 (faces.js), 또는 꾸미기 모드의 "자리"에서 직접 고친 자리
+     2. PHOTO_SPOTS  얼굴 맞춤을 넣기 전에 올린 사진들의 얼굴
+     3. 다 없으면 사진 한가운데
+   모양: { r: 가로÷세로, face: 가장 큰 얼굴, all: 여러 명이면 모두 감싸는 네모, at: 직접 고친 자리 }
+     · face · all 은 [왼쪽, 위, 너비, 높이], at 은 [가운데 x, 가운데 y, 확대] (모두 사진에 대한 0~1 비율) */
+const PHOTO_SPOTS = {
+  my4pe2wdzcdy5: { r: 0.878, face: [0.399, 0.3, 0.135, 0.118], all: [0.399, 0.15, 0.28, 0.268] },
+  my19pxrnhie0i: { r: 0.737, face: [0.307, 0.057, 0.112, 0.089], all: [0.307, 0.057, 0.416, 0.179] },
+  my19pukog5end: { r: 1.729, face: [0.578, 0.176, 0.216, 0.373], all: [0.123, 0.113, 0.671, 0.437] },
+  mxrhwigemlwvv: { r: 2, face: [0.539, 0.23, 0.053, 0.141], all: [0.331, 0.23, 0.378, 0.324] },
+  mxrhwdqap6lu3: { r: 1.6 },  // 네 명이 멀리 있는 그림이라 얼굴 대신 가운데로
+  mxrhwb4b3pirx: { r: 0.9, face: [0.318, 0.208, 0.165, 0.126], all: [0.318, 0.203, 0.365, 0.13] },
+  mxrhw76d35b5q: { r: 1.563, face: [0.627, 0.347, 0.089, 0.13], all: [0.627, 0.164, 0.15, 0.314] },
+  mxrhw3y8122ol: { r: 1.583, face: [0.668, 0.282, 0.287, 0.65] },
+  mxrhvzsbht7vj: { r: 1.546, face: [0.61, 0.329, 0.074, 0.129], all: [0.58, 0.18, 0.104, 0.278] },
+  mxrhvubprx0d2: { r: 1.467, face: [0.337, 0.149, 0.091, 0.151], all: [0.337, 0.122, 0.267, 0.179] },
+  mxrhveta6aars: { r: 0.84, face: [0.264, 0.693, 0.647, 0.28] },
+  mxrhvc1aafcs2: { r: 0.843, face: [0.357, 0.164, 0.259, 0.243], all: [0.357, 0.153, 0.42, 0.253] },
+  mxrhv5eq5jegj: { r: 0.812, face: [0.338, 0.178, 0.081, 0.074], all: [0.338, 0.081, 0.352, 0.172] },
+  mxrhuxrok7qlw: { r: 0.667, face: [0.487, 0.361, 0.078, 0.057] },
+  mxrhipjwtawr7: { r: 0.783, face: [0.416, 0.097, 0.091, 0.067], all: [0.197, 0.097, 0.31, 0.163] },
+  mxrhijz1e0l7t: { r: 0.797, face: [0.131, 0.222, 0.279, 0.256], all: [0.131, 0.222, 0.691, 0.436] },
+  mxrhig018p8oh: { r: 0.96, face: [0.394, 0.444, 0.071, 0.083] },
+  mxrhi6i1fp4fq: { r: 0.647, face: [0.277, 0.204, 0.185, 0.11] },
+  mxrhhuz23bovy: { r: 0.84, face: [0.373, 0.19, 0.297, 0.227], all: [0.373, 0.19, 0.494, 0.319] },
+  mxrhhr32q17m9: { r: 0.667, face: [0.189, 0.223, 0.212, 0.154], all: [0.189, 0.113, 0.561, 0.264] },
+  mxrhhlutynd1a: { r: 1.124, face: [0.457, 0.24, 0.142, 0.142], all: [0.133, 0.121, 0.724, 0.26] },
+  mxrhhflhly8pa: { r: 1.429 },
+  mxrhh3ewlc6mg: { r: 0.808, face: [0.606, 0.785, 0.081, 0.062] },
+  mxrhgvyf6tmje: { r: 0.833, face: [0.522, 0.105, 0.131, 0.111], all: [0.312, 0.105, 0.341, 0.224] },
+  mxrhgl1h39hlz: { r: 1.01, face: [0.208, 0.106, 0.209, 0.219], all: [0.13, 0.106, 0.286, 0.396] },
+  mxrhg3jh14kn9: { r: 0.642, face: [0.593, 0.1, 0.121, 0.08], all: [0.464, 0.1, 0.39, 0.128] },
+  mxrhfvoou53ah: { r: 1.563, face: [0.436, 0.106, 0.082, 0.148], all: [0.113, 0.106, 0.686, 0.256] },
+  mxrhflnb207pz: { r: 1.519, face: [0.613, 0.303, 0.183, 0.262], all: [0.238, 0.086, 0.557, 0.479] },
+  mxrhf0uqa6vj6: { r: 1.342, face: [0.458, 0.295, 0.038, 0.06] },
+  mxq7yvvkwcsop: { r: 1.066, face: [0.498, 0.273, 0.254, 0.315] },
+  mxq7xzik6x3u0: { r: 1.351, face: [0.447, 0.203, 0.192, 0.252], all: [0.211, 0.203, 0.686, 0.489] },
+  mxq7xqmbr4bqg: { r: 1.685, face: [0.48, 0.091, 0.171, 0.307], all: [0.48, 0.091, 0.473, 0.466] },
+  mxq7xb5eu4q5w: { r: 0.8, face: [0.439, 0.191, 0.224, 0.14], all: [0.198, 0.191, 0.61, 0.3] },
+  mxq7x41kcgl92: { r: 1.558, face: [0.554, 0.232, 0.215, 0.345], all: [0.241, 0.139, 0.528, 0.437] },
+  mxq7v01q29l9l: { r: 2, face: [0.589, 0.183, 0.26, 0.541], all: [0.166, 0.183, 0.683, 0.547] },
+  mxq7mk7hdwu6x: { r: 0.937, face: [0.134, 0.562, 0.323, 0.201], all: [0.134, 0.145, 0.738, 0.689] },
+};
+
+// 칸의 가로÷세로 (design.css 의 .photo-media · .thumb-frame 과 같아야 해요)
+const ALBUM_ASPECT = 4 / 5;  // 사진첩 한 칸. 빈칸을 채우려고 두 칸 너비로 넓힌 사진은 layoutGallery 가 따로 계산해요
+const HOME_ASPECT = 3 / 4;   // 홈 RECENT PHOTO
+const MAX_ZOOM = 1.8;        // 여러 명을 가운데로 맞출 때 이것보다 더 확대하지는 않아요
+
+const clampTo = (value, min, max) => Math.min(Math.max(value, min), max);
+const numbers = (list, n) => Array.isArray(list) && list.length === n && list.every(Number.isFinite);
+
+// 저장된 자리의 모양이 맞는지 (망가진 데이터 대비)
+const isSpot = (s) => Boolean(s) && s.r > 0
+  && (s.at === undefined || (numbers(s.at, 3) && s.at[2] >= 1))
+  && [s.face, s.all].every((box) => box === undefined || numbers(box, 4));
+
+const photoSpot = (photo) => (isSpot(photo.spot) ? photo.spot : PHOTO_SPOTS[photoKey(photo.id)]) || null;
+
+/* 칸 모양에 맞춰 사진의 어디를 보여 줄지 → [가운데 x, 가운데 y, 확대]. 얼굴을 모르면 null
+   · 한 명: 확대하지 않아요. 턱이 안 잘리는 만큼 얼굴 위(머리카락)를 넉넉히 보여 줘요.
+   · 여러 명: 얼굴들의 한가운데를 맞추고, 가운데로 오게 하려고 조금 확대해요.
+   · 한 칸에 다 안 들어가면 가장 큰 얼굴만 맞춰요. */
+function aimSpot(spot, aspect) {
+  if (spot.at) return spot.at;
+  if (!spot.face) return null;
+  const W = spot.r;  // 사진 높이를 1로 놓고 계산해요
+  const fullW = Math.min(W, aspect);
+  const fullH = fullW / aspect;
+  const toBox = ([x, y, w, h]) => ({ x: x * W, y, w: w * W, h });
+  let box = toBox(spot.all || spot.face);
+  if (box.w > fullW || box.h > fullH) box = toBox(spot.face);
+
+  const cx = box.x + box.w / 2;
+  let cy = box.y + box.h / 2;
+  let zoom = 1;
+  if (spot.all) {
+    const need = Math.min(1, (2 * Math.min(cx, W - cx)) / fullW, (2 * Math.min(cy, 1 - cy)) / fullH);
+    const least = Math.max(1 / MAX_ZOOM, (box.w * 1.5) / fullW, (box.h * 1.5) / fullH);
+    zoom = 1 / Math.min(1, Math.max(need, least));
+  } else {
+    const room = fullH - box.h;
+    const above = Math.max(room / 2, Math.min(box.h * 0.7, room - box.h * 0.08));
+    cy = box.y - above + fullH / 2;
+  }
+  return [cx / W, cy, zoom];
+}
+
+// 사진에서 실제로 보이는 네모 (사진에 대한 0~1 비율)
+function spotWindow(r, [x, y, zoom], aspect) {
+  const w = Math.min(1, aspect / r) / zoom;
+  const h = Math.min(1, r / aspect) / zoom;
+  return { w, h, left: clampTo(x - w / 2, 0, 1 - w), top: clampTo(y - h / 2, 0, 1 - h) };
+}
+
+function placeThumb(img, photo, aspect) {
+  const spot = photoSpot(photo);
+  const aim = spot && aimSpot(spot, aspect);
+  img.classList.toggle('is-placed', Boolean(aim));
+  img.removeAttribute('style');
+  if (!aim) return;  // 얼굴을 모르면 가운데 (style.css)
+  const { w, h, left, top } = spotWindow(spot.r, aim, aspect);
+  img.style.width = `${100 / w}%`;
+  img.style.height = `${100 / h}%`;
+  img.style.left = `${(-100 * left) / w}%`;
+  img.style.top = `${(-100 * top) / h}%`;
+}
+
+// 썸네일 칸: 칸 밖으로 넘친 부분은 안 보여요
+function thumbFrame(photo, src, alt, aspect, className = '') {
+  const frame = el('span', `thumb-frame ${className}`.trim());
+  const img = el('img');
+  img.loading = 'lazy';  // 화면에 보일 때쯤 불러와요
+  img.src = src;
+  img.alt = alt;
+  placeThumb(img, photo, aspect);
+  frame.append(img);
+  return frame;
+}
+
+/* 얼굴 찾기: 도구(faces.js)는 주인이 쓸 때만 불러와요. 손님은 안 받아요.
+   → { r, face, all } (얼굴이 없으면 { r } 만) / undefined: 도구를 못 불러왔거나 너무 오래 걸려요 */
+const FACE_WAIT = 60 * 1000;
+
+async function findFaceSpot(blob) {
+  let timer = null;
+  try {
+    return await Promise.race([
+      import('./faces.js').then((faces) => faces.findSpot(blob)),
+      new Promise((resolve) => { timer = setTimeout(resolve, FACE_WAIT); }),
+    ]);
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* 꾸미기 모드: 썸네일 자리 고치기 (사진 카드의 "자리" 단추)
+   움직이면 바로 보이고, 잠시 뒤에 저장돼요. 홈의 칸도 같은 자리로 맞춰요. */
+function photoSpotEditor(photo, img) {
+  const box = el('div', 'spot-editor');
+  const status = el('p', 'field-label', '');
+  status.setAttribute('role', 'status');
+  const ratio = () => photoSpot(photo)?.r || img.naturalWidth / img.naturalHeight || 1;
+
+  const slider = (name, min, max, step) => {
+    const input = el('input');
+    Object.assign(input, { type: 'range', min, max, step });
+    input.addEventListener('input', change);
+    input.addEventListener('change', renderRecentPhotos);
+    box.append(field(name, input));
+    return input;
+  };
+  const across = slider('좌우', 0, 100, 1);
+  const down = slider('위아래', 0, 100, 1);
+  const zoom = slider('확대', 1, 3, 0.05);
+
+  // 더 움직일 데가 없는 쪽 막대는 꺼요
+  function lockSliders(view) {
+    across.disabled = view.w > 0.999;
+    down.disabled = view.h > 0.999;
+  }
+  // 지금 자리를 막대에 옮겨요
+  function show() {
+    const spot = photoSpot(photo);
+    const aim = (spot && aimSpot(spot, ALBUM_ASPECT)) || [0.5, 0.5, 1];
+    const view = spotWindow(ratio(), aim, ALBUM_ASPECT);
+    lockSliders(view);
+    zoom.value = aim[2];
+    across.value = view.w < 0.999 ? (view.left / (1 - view.w)) * 100 : 50;
+    down.value = view.h < 0.999 ? (view.top / (1 - view.h)) * 100 : 50;
+  }
+  function change() {
+    const r = Math.round(ratio() * 1000) / 1000;
+    const size = spotWindow(r, [0.5, 0.5, Number(zoom.value)], ALBUM_ASPECT);
+    lockSliders(size);
+    const round = (value) => Math.round(value * 1000) / 1000;
+    photo.spot = {
+      r,
+      at: [
+        round((1 - size.w) * (across.value / 100) + size.w / 2),
+        round((1 - size.h) * (down.value / 100) + size.h / 2),
+        Number(zoom.value),
+      ],
+    };
+    placeThumb(img, photo, ALBUM_ASPECT);
+    status.textContent = '';
+    saveLater('photos');
+  }
+
+  const apply = async (text) => {
+    placeThumb(img, photo, ALBUM_ASPECT);
+    show();
+    status.textContent = text;
+    await saveNow('photos');
+    renderRecentPhotos();
+  };
+  const find = button('얼굴 찾기', 'mini-btn', async () => {
+    find.disabled = true;
+    status.textContent = '얼굴을 찾는 중… (처음 한 번은 조금 걸려요)';
+    let spot;
+    try {
+      const { small } = await photoURLs(photo);
+      spot = await findFaceSpot(await (await fetch(small)).blob());
+    } catch { /* 사진을 못 받아 왔어요 */ }
+    find.disabled = false;
+    if (spot?.face) {
+      photo.spot = spot;
+      await apply('얼굴에 맞췄어요.');
+    } else {
+      status.textContent = spot
+        ? '얼굴을 못 찾았어요. 막대를 움직여서 맞춰 주세요.'
+        : '얼굴 찾는 도구를 못 불러왔어요. 잠시 뒤에 다시 하거나 막대로 맞춰 주세요.';
+    }
+  });
+  const reset = button('원래대로', 'mini-btn', () => {
+    delete photo.spot;
+    apply('처음 자리로 돌렸어요.');
+  });
+  const tools = el('div', 'item-tools');
+  tools.append(find, reset);
+  box.append(tools, status);
+
+  if (img.complete && img.naturalWidth) show();
+  else img.addEventListener('load', show, { once: true });
+  return box;
+}
+
+/* 사진첩 빈칸 채우기 (2027-01-01 사용자 요청)
+   마지막 줄에 빈칸이 남지 않게, 모자란 칸 수만큼 사진을 두 칸 너비로 넓혀요.
+     · 가로로 긴 사진부터 골라요 (잘리는 부분이 가장 적게). 사진 순서와 줄 수는 그대로예요
+     · 한 줄도 안 되게 적으면 그 장수만큼만 칸을 나눠서 크게 보여 줘요
+   꾸미기 모드는 사진을 끌어 옮겨야 해서 모두 같은 크기로 둬요 */
+const PHOTO_MIN = 150;         // 사진 한 칸의 가장 좁은 너비 (px)
+const PHOTO_MAX_HEIGHT = 520;  // 사진이 한두 장뿐일 때 너무 커지지 않게
+let galleryWidth = 0;          // 마지막으로 맞춘 너비
+
+// 사진마다 몇 칸을 쓸지 (1 또는 2). 모든 줄이 딱 차면서 가장 덜 잘리는 방법을 찾아요
+function photoSpans(ratios, cols, aspectOf) {
+  const cells = Math.ceil(ratios.length / cols) * cols;
+  // best: 지금까지 쓴 칸 수 → { 잘린 정도, 고른 칸 수들 }
+  let best = new Map([[0, { cost: 0, spans: [] }]]);
+  ratios.forEach((r) => {
+    const next = new Map();
+    best.forEach(({ cost, spans }, used) => {
+      [1, 2].forEach((span) => {
+        if ((used % cols) + span > cols || used + span > cells) return;  // 줄을 넘어가면 안 돼요
+        const aspect = aspectOf(span);
+        const lost = 1 - Math.min(aspect / r, r / aspect);
+        const total = cost + lost * lost;
+        const at = used + span;
+        if (!next.has(at) || total < next.get(at).cost) next.set(at, { cost: total, spans: [...spans, span] });
+      });
+    });
+    best = next;
+  });
+  return best.get(cells)?.spans || ratios.map(() => 1);
+}
+
+function layoutGallery() {
+  const box = $('gallery');
+  const cards = [...box.querySelectorAll(':scope > .photo-card')];
+  const width = box.clientWidth;
+  if (!width || !cards.length) return;  // 다른 페이지를 보는 중이면 사진첩을 열 때 맞춰요
+  galleryWidth = width;
+  box.classList.toggle('is-filled', !editing);
+  if (editing) {
+    box.removeAttribute('style');
+    return;
+  }
+
+  const gap = parseFloat(getComputedStyle(box).columnGap) || 0;
+  const cols = Math.min(cards.length, Math.max(1, Math.floor((width + gap) / (PHOTO_MIN + gap))));
+  const cell = (width - gap * (cols - 1)) / cols;
+  const height = Math.min(cell / ALBUM_ASPECT, PHOTO_MAX_HEIGHT);
+  const aspectOf = (span) => (cell * span + gap * (span - 1)) / height;
+  const photos = cards.map((card) => findPhoto(card.dataset.photo));
+  const spans = photoSpans(photos.map((photo) => photoSpot(photo)?.r || ALBUM_ASPECT), cols, aspectOf);
+
+  box.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  box.style.setProperty('--photo-h', `${height}px`);
+  cards.forEach((card, i) => {
+    card.style.gridColumn = spans[i] > 1 ? `span ${spans[i]}` : '';
+    placeThumb(card.querySelector('.thumb-frame img'), photos[i], aspectOf(spans[i]));
+  });
+}
+
+// 창 크기가 바뀌면 칸 수도 달라지니까 다시 맞춰요
+new ResizeObserver(() => {
+  const width = $('gallery').clientWidth;
+  if (width && width !== galleryWidth) layoutGallery();
+}).observe($('gallery'));
+
 let galleryRender = 0;  // 사진첩을 여러 번 연달아 그릴 때, 마지막 것만 화면에 남겨요
 
 async function renderGallery() {
@@ -2699,32 +3031,32 @@ async function renderGallery() {
     return;
   }
 
-  // 손님 화면은 한 쪽에 16장씩 (꾸미기 모드는 순서를 바꿔야 해서 전부 보여요)
+  // 손님 화면은 한 쪽에 18장씩 (넓은 화면에서 6칸 × 3줄. 꾸미기 모드는 순서를 바꿔야 해서 전부 보여요)
   const range = pageRange('photos', photos.length, editing ? Math.max(1, photos.length) : PER_PAGE.photos);
   const shown = editing ? photos : photos.slice(range.start, range.end);
 
   const cards = await Promise.all(shown.map(async (photo, index) => {
-    const { full, small } = await photoURLs(photo);
+    const { small } = await photoURLs(photo);
     const caption = photo.caption || formatDay(photo.createdAt);
 
-    const img = el('img', 'photo-media');
-    img.src = small;
-    img.alt = caption;
-    img.loading = 'lazy';
+    const frame = thumbFrame(photo, small, caption, ALBUM_ASPECT, 'photo-media');
+    const img = frame.firstChild;
 
     if (!editing) {
       // 누르면 사진 하나 보기 페이지로 (진짜 링크라 새 탭으로도 열려요)
       const card = routeLink(`${ADDRESS.photos}/${photoKey(photo.id)}`, 'photo-card');
+      card.dataset.photo = photo.id;
       const cap = el('span', 'photo-cap', caption);
       const n = commentCount(`photo:${photo.id}`);
       if (n) cap.append(el('span', newCommentsOn(`photo:${photo.id}`) ? 'comment-cnt is-new' : 'comment-cnt', ` [${n}]`));
       if (isFresh(photo.createdAt)) cap.append(freshBadge());
-      card.append(img, cap);
+      card.append(frame, cap);
       return card;
     }
 
     const card = el('div', 'photo-card is-editing');
     card.dataset.index = String(index);
+    card.dataset.photo = photo.id;
     img.draggable = false;  // 브라우저 기본 그림 끌기 대신 순서 바꾸기로 끌어요
     const grip = el('span', 'photo-drag');
     grip.title = '끌어서 순서 바꾸기';
@@ -2751,16 +3083,30 @@ async function renderGallery() {
     const del = confirmButton('삭제', 'mini-btn danger', '정말 삭제?', async () => {
       state.photos = state.photos.filter((p) => p.id !== photo.id);
       if (await saveNow('photos')) {
-        Store.removePhoto(photo.id);
-        if (photo.thumb) Store.removePhoto(photo.thumb);
+        new Set([photo.id, photo.web, photo.thumb, photo.mini]).forEach((id) => { if (id) Store.removePhoto(id); });
         forgetComments(`photo:${photo.id}`);
       }
       renderGallery();
       renderNews();
     });
 
-    tools.append(left, right, del);
-    card.append(grip, img, captionInput, tools);
+    // 썸네일에 보일 자리 고치기 (누르면 카드 안에 막대가 열려요)
+    let spotEditor = null;
+    const spot = button('자리', 'mini-btn', () => {
+      if (spotEditor) {
+        spotEditor.remove();
+        spotEditor = null;
+      } else {
+        spotEditor = photoSpotEditor(photo, img);
+        tools.after(spotEditor);
+      }
+      spot.setAttribute('aria-expanded', String(Boolean(spotEditor)));
+    });
+    spot.title = '썸네일에 보일 자리 고치기';
+    spot.setAttribute('aria-expanded', 'false');
+
+    tools.append(left, right, spot, del);
+    card.append(grip, frame, captionInput, tools);
     return card;
   }));
 
@@ -2773,6 +3119,8 @@ async function renderGallery() {
   if (photos.length === 0) {
     box.append(el('p', 'empty', canWrite() ? '"+ 사진 올리기"를 눌러 첫 사진을 올려 보세요.' : '아직 사진이 없어요.'));
   }
+  layoutGallery();
+  renderLightenButton();
   if (currentPage === 'photos') syncAddress();
   renderRecentPhotos();
 }
@@ -2961,8 +3309,8 @@ async function makePhotoView(photo) {
 
 // 원본 주소와 미리보기 주소 (미리보기가 없는 옛 사진은 원본을 같이 써요)
 async function photoURLs(photo) {
-  const full = await Store.photoURL(photo.id);
-  const small = photo.thumb ? await Store.photoURL(photo.thumb) : full;
+  const full = await Store.photoURL(photo.web || photo.id);
+  const small = photo.thumb ? await Store.photoURL(photo.mini || photo.thumb) : full;
   return { full, small };
 }
 
@@ -2979,10 +3327,7 @@ async function renderRecentPhotos() {
     const caption = photo.caption || formatDay(photo.createdAt);
     const thumb = routeLink(`${ADDRESS.photos}/${photoKey(photo.id)}`, 'thumb');
     thumb.setAttribute('aria-label', caption);
-    const img = el('img');
-    img.src = small;
-    img.alt = caption;
-    thumb.append(img);
+    thumb.append(thumbFrame(photo, small, caption, HOME_ASPECT));
     return thumb;
   }));
   box.replaceChildren(...thumbs);
@@ -2999,6 +3344,9 @@ $('photo-input').addEventListener('change', async (event) => {
   let tooBig = 0;
   let unreadable = 0;
   let failed = 0;
+  let faceless = 0;      // 얼굴을 못 찾은 사진
+  let faceTool = true;   // 얼굴 찾는 도구를 못 불러오면 이번엔 더 기다리지 않아요
+  setPhotoBusy(true);
 
   for (const [i, file] of files.entries()) {
     status.textContent = `사진 올리는 중… (${i + 1}/${files.length})`;
@@ -3012,18 +3360,27 @@ $('photo-input').addEventListener('change', async (event) => {
     let original;
     let small;
     try {
-      original = WEB_TYPES.includes(file.type) ? file : await shrinkImage(file, Infinity, 0.92);
-      small = original.type === 'image/gif' ? original : await shrinkImage(original, 600);
+      original = await toWebp(file);
+      small = file.type === 'image/gif' ? file : await shrinkImage(file, 600);
     } catch {
       unreadable += 1;
       continue;
     }
 
-    // 2) 인터넷 저장소에 원본과 미리보기 올리기
+    // 2) 썸네일에 얼굴이 잘 보이게 얼굴 자리 찾기 (못 찾아도 사진은 그대로 올라가요)
+    if (faceTool) status.textContent = `얼굴 찾는 중… (${i + 1}/${files.length}) 처음 한 번은 조금 걸려요`;
+    const spot = faceTool ? await findFaceSpot(small) : undefined;
+    if (spot === undefined) faceTool = false;
+    status.textContent = `사진 올리는 중… (${i + 1}/${files.length})`;
+
+    // 3) 인터넷 저장소에 큰 사진과 미리보기 올리기
     try {
-      const id = await Store.addPhoto(original);  // 원본 크기 그대로
+      const id = await Store.addPhoto(original);  // 가로세로는 원래 크기 그대로
       const thumb = small === original ? null : await Store.addPhoto(small);
-      state.photos.unshift({ id, thumb, caption: '', createdAt: new Date().toISOString() });
+      const photo = { id, thumb, caption: '', createdAt: new Date().toISOString() };
+      if (spot) photo.spot = spot;
+      state.photos.unshift(photo);
+      if (spot && !spot.face) faceless += 1;
       if (!(await saveNow('photos'))) throw new Error('목록 저장 실패');
     } catch {
       failed += 1;
@@ -3035,9 +3392,112 @@ $('photo-input').addEventListener('change', async (event) => {
   if (tooBig) notes.push(`${tooBig}장은 ${MAX_PHOTO_MB}MB보다 커서 못 올렸어요.`);
   if (unreadable) notes.push(`${unreadable}장은 ${PHOTO_HELP}`);
   if (failed) notes.push(`${failed}장은 ${UPLOAD_HELP}`);
+  if (faceless) notes.push(`${faceless}장은 얼굴을 못 찾았어요. 꾸미기 모드에서 사진의 "자리"를 눌러 맞출 수 있어요.`);
+  if (!faceTool && done) notes.push('얼굴 찾는 도구를 못 불러와서, 못 맞춘 사진은 가운데 기준으로 보여요. 꾸미기 모드의 "자리"에서 맞출 수 있어요.');
   status.textContent = notes.join(' ');
+  setPhotoBusy(false);
   renderGallery();
   renderNews();
+});
+
+// 사진을 올리거나 바꾸는 중에는 두 단추를 같이 잠가요 (동시에 하면 목록이 서로 덮여요)
+function setPhotoBusy(on) {
+  $('photo-add').disabled = on;
+  $('photo-lighten').disabled = on;
+}
+
+/* 옛 사진 가볍게 하기 (꾸미기 모드에서만 보여요)
+   WebP로 저장하기 전에 올린 PNG·JPG를 한 장씩 WebP로 만들어요. 큰 사진은 photo.web, 미리보기는 photo.mini 에 적어 둬요.
+   · 원래 파일은 저장소에 그대로 남겨요 (손님은 안 받아요). photo.web · photo.mini 를 지우면 예전으로 돌아가요
+   · photo.id 는 댓글과 주소에 쓰여서 바꾸지 않아요
+   · 중간에 창을 닫아도 괜찮아요. 다시 누르면 남은 사진만 이어서 해요 */
+const OLD_KIND = /\.(png|jpe?g|bmp)$/i;
+const needsWeb = (p) => !p.web && OLD_KIND.test(p.id);
+const needsMini = (p) => Boolean(p.thumb) && !p.mini && OLD_KIND.test(p.thumb);
+const heavyPhotos = () => state.photos.filter((p) => needsWeb(p) || needsMini(p));
+
+function renderLightenButton() {
+  const old = heavyPhotos().length;
+  $('photo-lighten').hidden = old === 0;
+  $('photo-lighten').textContent = `옛 사진 ${old}장 가볍게 하기`;
+}
+
+$('photo-lighten').addEventListener('click', async () => {
+  const status = $('photo-status');
+  const finish = (text) => {
+    status.textContent = text;
+    setPhotoBusy(false);
+    renderGallery();
+  };
+  if (!document.createElement('canvas').toDataURL('image/webp').startsWith('data:image/webp')) {
+    finish('이 브라우저는 WebP를 만들지 못해요. 크롬이나 엣지에서 눌러 주세요.');
+    return;
+  }
+
+  setPhotoBusy(true);
+  const list = heavyPhotos();
+  let waiting = [];  // 바꿨지만 아직 목록에 저장하지 않은 사진
+  let done = 0;
+  let failed = 0;
+  let before = 0;
+  let after = 0;
+  // 열 장마다 한 번씩 저장해요 (한 장마다 저장하면 변경 기록이 이걸로 가득 차요)
+  const keep = async () => {
+    if (waiting.length === 0 || await saveNow('photos')) {
+      done += waiting.length;
+      waiting = [];
+      return true;
+    }
+    waiting.forEach(({ photo, made }) => Object.keys(made).forEach((key) => { delete photo[key]; }));
+    return false;
+  };
+  const receive = async (id) => {
+    const res = await fetch(await Store.photoURL(id));
+    if (!res.ok) throw new Error('사진을 받지 못했어요');
+    return res.blob();
+  };
+
+  for (const [i, photo] of list.entries()) {
+    status.textContent = `옛 사진 가볍게 하는 중… (${i + 1}/${list.length})`;
+    try {
+      const made = {};
+      let was = 0;
+      let now = 0;
+      const big = await receive(photo.web || photo.id);
+      if (needsWeb(photo)) {
+        const light = await toWebp(big);
+        made.web = light === big ? photo.id : await Store.addPhoto(light);  // 줄지 않는 사진은 원래 것을 그대로 써요
+        was += big.size;
+        now += light.size;
+      }
+      if (needsMini(photo)) {
+        const old = await receive(photo.thumb);
+        const mini = await shrinkImage(big, 600);
+        const lighter = mini.size < old.size * 0.9;
+        made.mini = lighter ? await Store.addPhoto(mini) : photo.thumb;
+        was += old.size;
+        now += lighter ? mini.size : old.size;
+      }
+      if (!state.photos.includes(photo)) {  // 바꾸는 사이에 지운 사진
+        Object.values(made).forEach((id) => { if (id !== photo.id && id !== photo.thumb) Store.removePhoto(id); });
+        continue;
+      }
+      Object.assign(photo, made);
+      waiting.push({ photo, made });
+      before += was;
+      after += now;
+    } catch {
+      failed += 1;
+    }
+    if (waiting.length >= 10 && !(await keep())) break;
+  }
+
+  if (!(await keep())) {
+    finish(`${done}장까지 했는데 저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.`);
+    return;
+  }
+  const mb = (bytes) => (bytes / 1024 / 1024).toFixed(1);
+  finish(`옛 사진 ${done}장을 가볍게 했어요. (${mb(before)}MB → ${mb(after)}MB)${failed ? ` ${failed}장은 못 했어요. 다시 눌러 주세요.` : ''}`);
 });
 
 
@@ -3388,12 +3848,26 @@ function makeBannerForm() {
 const intro = $('intro');
 let introOpen = !intro.hidden;  // index.html 이 주소를 보고 미리 펼쳐 둔 경우
 
+// 인트로 그림이 다 뜨거나 손님이 인트로를 누르면 풀려요 (인트로가 없으면 처음부터 풀려 있어요)
+// init 은 이게 풀린 다음에 뒤에 가려진 홈의 사진과 유튜브를 받아요
+let introPicReady = Promise.resolve();
+let introPicDone = () => {};
+
 async function openIntro() {
   const { image, bg, text } = state.intro;
   if (!image && !bg) {
     closeIntro();
     return;
   }
+  introPicReady = new Promise((resolve) => {
+    introPicDone = resolve;
+    setTimeout(resolve, 8000);  // 너무 늦으면 더 기다리지 않아요
+  });
+  const waiting = [];  // 다 받기를 기다릴 인트로 그림들
+  const wait = (img) => {
+    img.fetchPriority = 'high';  // 제일 먼저 보이는 그림이라 다른 그림보다 먼저 받아요
+    waiting.push(new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; }));
+  };
   const [picURL, bgURL] = await Promise.all([
     image ? Store.photoURL(image) : null,
     bg ? Store.photoURL(bg) : null,
@@ -3404,6 +3878,7 @@ async function openIntro() {
   bgBox.replaceChildren();
   if (bgURL) {
     const back = el('img', 'intro-bg-img');
+    wait(back);
     back.src = bgURL;
     back.alt = '';
     back.draggable = false;
@@ -3413,8 +3888,10 @@ async function openIntro() {
 
   // 가운데 그림: 액자 없이 그림 그대로 (투명한 부분은 뒤가 비쳐요. 없으면 배경 그림과 문구만)
   const pic = $('intro-pic');
+  let img = null;
   if (picURL) {
-    const img = el('img', 'intro-img');
+    img = el('img', 'intro-img');
+    wait(img);
     img.src = picURL;
     img.alt = '';
     img.draggable = false;
@@ -3427,13 +3904,29 @@ async function openIntro() {
   $('intro-text').hidden = !text.trim();
   introOpen = true;
   intro.hidden = false;
-  intro.classList.add('is-ready');
   intro.focus({ preventScroll: true });
+
+  // 그림 크기를 알게 되면 그림과 문구를 한꺼번에 보여 줘요 (문구가 먼저 나오면 그림이 뜰 때 아래로 밀려요)
+  const show = () => { if (introOpen) intro.classList.add('is-ready'); };
+  if (img) {
+    const sizeCheck = setInterval(() => {
+      if (img.naturalWidth) show();
+      if (img.naturalWidth || !introOpen || !img.isConnected) clearInterval(sizeCheck);
+    }, 30);
+  } else show();
+  introPicReady.then(show);  // 그림을 못 받았거나 너무 늦어도 문구는 보여 줘요
+
+  // 그림이 화면에 나타난 다음에 풀어요 (바로 풀면 홈을 그리느라 그림이 늦게 보여요). 안 보이는 탭에서는 0.3초 뒤에 풀려요
+  await Promise.all(waiting);
+  show();
+  requestAnimationFrame(() => setTimeout(introPicDone));
+  setTimeout(introPicDone, 300);
 }
 
 // 인트로를 닫으면 막이 위로 걷히고, 그 뒤에서 홈의 색 조각이 맞춰져요
 function closeIntro() {
   introOpen = false;
+  introPicDone();
   const done = () => {
     intro.hidden = true;
     intro.classList.remove('is-ready', 'is-leaving');
@@ -5805,14 +6298,30 @@ function renderCapsules() {
 /* ---------- 14. 방문자 수 (TODAY / TOTAL) ----------
    한 브라우저에서 하루에 한 번만 세요. 숫자는 인터넷 저장소에 쌓여요. */
 
+// 오늘 이미 센 사람이 10분 안에 또 열면, 적어 둔 숫자를 보여 주고 인터넷에 묻지 않아요
+const VISITS_KEY = 'rastabannest:visits';
+const VISITS_KEEP = 10 * 60 * 1000;
+
+function rememberedVisits() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(VISITS_KEY));
+    const age = Date.now() - kept.at;
+    return age >= 0 && age < VISITS_KEEP && Number.isFinite(kept.today) && Number.isFinite(kept.total) ? kept : null;
+  } catch {
+    return null;
+  }
+}
+
 async function countVisit() {
   const today = todayISO();
   // 내 컴퓨터 미리보기(localhost)에서 연 건 세지 않고 숫자만 읽어요 (시험 방문이 진짜 방문자 수에 더해지지 않게)
   const preview = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   const isNew = !preview && localStorage.getItem('rastabannest:lastVisit') !== today;
   try {
-    const visits = await Store.countVisit(isNew);
+    const kept = isNew ? null : rememberedVisits();
+    const visits = kept || await Store.countVisit(isNew);
     if (isNew) localStorage.setItem('rastabannest:lastVisit', today);
+    if (!kept) localStorage.setItem(VISITS_KEY, JSON.stringify({ today: visits.today, total: visits.total, at: Date.now() }));
     $('today-count').textContent = visits.today;
     $('total-count').textContent = visits.total;
     rollNumber($('today-count'));
@@ -7390,7 +7899,7 @@ function enterPage(name) {
     const list = node.matches('.gallery, .ns-chars, #diary-list, #gb-list, #capsule-list')
       ? node : node.querySelector(':scope > :is(.post-list, .gallery)');
     return list && list.children.length ? [...list.children] : [node];
-  }).filter((node) => node.getClientRects().length).slice(0, 14);
+  }).filter((node) => node.getClientRects().length).slice(0, 20);
   items.forEach((node, i) => {
     const isPhoto = node.matches('.photo-card, .ns-char');
     node.animate(
@@ -7562,6 +8071,9 @@ async function init() {
   }
   if (!loadFailed) await Store.checkMembers().catch(() => false);  // 방명록·댓글이 회원제인지
   updateOwnerUI();
+
+  // 인트로가 떠 있으면 그 그림부터 받아요. 뒤에 가려진 홈의 사진과 유튜브는 그다음이에요 (그 전에 누르면 바로 시작해요)
+  await introPicReady;
 
   renderAll();
   noteSeen();

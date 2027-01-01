@@ -55,7 +55,7 @@ body { overflow-x: clip; padding-bottom: 60px; }
 .news .date { font-size: 14px; font-weight: 700; letter-spacing: 0; }
 .recent-photos { gap: 4px; margin-top: 8px; }
 .thumb { padding: 0; background: none; }
-.thumb img { aspect-ratio: 3 / 4; }
+.thumb-frame { aspect-ratio: 3 / 4; }  /* 비율을 바꾸면 script.js 의 HOME_ASPECT 도 같이 */
 .banner-list, .my-banner { margin-top: 10px; }
 /* 작은 위젯 (원래 크기) */
 .side-stack.side-stack.side-stack { contain: none; display: grid; height: auto; margin: 0; padding: 0; gap: 0; overflow: visible; align-items: stretch; }
@@ -113,8 +113,10 @@ body:not(.editing) .side-stack .bgm-list.bgm-list { contain: none; height: 50px;
 .ns-talk { padding: 18px 0 0; }
 .gallery { gap: 14px 6px; }
 .photo-card { padding: 0; background: none; }
-.photo-media { aspect-ratio: 4 / 5; }
-.photo-card:hover .photo-media, .thumb:hover img { opacity: .8; }
+.photo-media, .thumb-frame.photo-media { aspect-ratio: 4 / 5; }  /* 비율을 바꾸면 script.js 의 ALBUM_ASPECT 도 같이 */
+/* 빈칸 채우기: 두 칸 너비로 넓힌 사진도 같은 줄과 높이가 같게 (--photo-h 는 script.js 의 layoutGallery 가 정해요) */
+.gallery.is-filled .photo-media { aspect-ratio: auto; height: var(--photo-h); }
+.photo-card:hover .photo-media, .thumb:hover .thumb-frame { opacity: .8; }
 .diary-entry { margin: 0; border-bottom: 1px solid var(--rule); }
 .diary-entry summary { padding: 10px 0; }
 .diary-entry[open] summary { background: none; border: 0; }
@@ -521,10 +523,10 @@ body.mo-wait .scene { visibility: hidden; animation: mo-show 0s 6s forwards; }
   }
 
   /* 사진: 칸 크기는 그대로, 안의 사진만 커져요 */
-  .thumb img, .photo-card .photo-media { transition: transform .7s var(--out), clip-path .7s var(--out); clip-path: inset(0); }
+  .thumb .thumb-frame, .photo-card .photo-media { transition: transform .7s var(--out), clip-path .7s var(--out); clip-path: inset(0); }
   @media (hover: hover) {
-    .photo-card:hover .photo-media, .thumb:hover img { opacity: 1; }
-    .thumb:hover img, .photo-card:not(.is-editing):hover .photo-media { transform: scale(1.06); clip-path: inset(2.83%); }
+    .photo-card:hover .photo-media, .thumb:hover .thumb-frame { opacity: 1; }
+    .thumb:hover .thumb-frame, .photo-card:not(.is-editing):hover .photo-media { transform: scale(1.06); clip-path: inset(2.83%); }
   }
 
   /* 디데이 하트: 천천히 두근 */
